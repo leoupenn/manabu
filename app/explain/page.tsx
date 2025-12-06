@@ -367,6 +367,23 @@ export default function ExplainPage() {
       const question = pendingQuestionRef.current;
       pendingQuestionRef.current = null;
 
+      // Validate that we have explanation text
+      if (!explanationData.text || explanationData.text.trim().length === 0) {
+        console.error('[Explain Page] ===== ERROR: Explanation text is empty! =====');
+        console.error('[Explain Page] Explanation data received:', {
+          hasText: !!explanationData.text,
+          textValue: explanationData.text,
+          textType: typeof explanationData.text,
+          textLength: explanationData.text?.length,
+          hasProblem: !!explanationData.problem,
+          problemValue: explanationData.problem?.substring(0, 100),
+          allKeys: Object.keys(explanationData)
+        });
+        // Don't create a page if there's no explanation text
+        console.error('[Explain Page] Skipping page creation due to empty explanation text');
+        return;
+      }
+      
       const newPage: NotebookPage = {
         id: `page-${Date.now()}`,
         explanation: explanationData.text,
@@ -379,24 +396,40 @@ export default function ExplainPage() {
         audioDuration: explanationData.audioDuration
       };
       
-      console.log('[Explain Page] Created new page:', {
+      console.log('[Explain Page] ===== CREATED NEW PAGE =====');
+      console.log('[Explain Page] Page details:', {
+        id: newPage.id,
         hasDiagram: !!newPage.roughJSData,
         hasExplanation: !!newPage.explanation,
         explanationLength: newPage.explanation.length,
+        explanationPreview: newPage.explanation.substring(0, 100) + '...',
         audioDuration: newPage.audioDuration,
-        hasDrawingCues: !!newPage.drawingCues && newPage.drawingCues.length > 0
+        hasDrawingCues: !!newPage.drawingCues && newPage.drawingCues.length > 0,
+        hasLatex: !!newPage.latex,
+        step: newPage.step
       });
 
       // Calculate the new page index before updating state
       const newPageIndex = pagesRef.current.length;
 
       // Add the new page to the pages array and update current page index
+      console.log('[Explain Page] Adding page to state, current pages count:', pagesRef.current.length);
       setPages(prevPages => {
         const updatedPages = [...prevPages, newPage];
         pagesRef.current = updatedPages; // Update ref
-        setCurrentPageIndex(updatedPages.length - 1);
+        const newIndex = updatedPages.length - 1;
+        console.log('[Explain Page] Setting current page index to:', newIndex);
+        console.log('[Explain Page] Total pages after add:', updatedPages.length);
+        setCurrentPageIndex(newIndex);
         return updatedPages;
       });
+      
+      // Log after state update (use setTimeout to check after React has processed it)
+      setTimeout(() => {
+        console.log('[Explain Page] State update complete - pages count:', pages.length + 1);
+        console.log('[Explain Page] Current page index should be:', pages.length);
+        console.log('[Explain Page] Current page index actual:', currentPageIndex);
+      }, 100);
 
       // Show visual toast notification
       setShowNewExplanationToast(true);

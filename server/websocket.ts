@@ -599,8 +599,45 @@ export function setupWebSocket(io: SocketIOServer) {
         } : 'No diagram data');
         
         // Create explanation from image analysis
-        const explanationText = `${response.problem}\n\n${response.solution}`;
-        console.log('[image-upload] Explanation text created, length:', explanationText.length);
+        // Ensure both problem and solution are strings
+        const problemText = response.problem || '';
+        const solutionText = response.solution || '';
+        
+        if (!problemText && !solutionText) {
+          console.error('[image-upload] ERROR: Both problem and solution are empty!');
+          console.error('[image-upload] Response:', {
+            hasProblem: !!response.problem,
+            hasSolution: !!response.solution,
+            problemType: typeof response.problem,
+            solutionType: typeof response.solution,
+            allKeys: Object.keys(response)
+          });
+          socket.emit('error', {
+            message: 'Failed to analyze image: No explanation text generated',
+            details: 'The AI service did not return a valid explanation'
+          });
+          return;
+        }
+        
+        const explanationText = problemText && solutionText 
+          ? `${problemText}\n\n${solutionText}`
+          : problemText || solutionText;
+        
+        console.log('[image-upload] Explanation text created:', {
+          length: explanationText.length,
+          problemLength: problemText.length,
+          solutionLength: solutionText.length,
+          preview: explanationText.substring(0, 200) + '...'
+        });
+        
+        if (!explanationText || explanationText.trim().length === 0) {
+          console.error('[image-upload] ERROR: Explanation text is empty after construction!');
+          socket.emit('error', {
+            message: 'Failed to analyze image: Empty explanation text',
+            details: 'The explanation text could not be generated'
+          });
+          return;
+        }
         
         // Generate full audio first to get duration (only if audio is enabled)
         let fullAudioBuffer: Buffer;
