@@ -333,6 +333,7 @@ export async function getCurrentUser(): Promise<User | null> {
     return null;
   } catch (error) {
     console.error('[Auth Client] Error checking auth:', error);
+    // On network errors, don't remove token - might be temporary
     return null;
   }
 }
