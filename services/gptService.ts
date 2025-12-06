@@ -21,21 +21,23 @@ class GPTService {
 
   constructor() {
     this.apiKey = process.env.OPENAI_API_KEY || '';
-    console.log('GPTService initialized. API key present:', !!this.apiKey, 'Length:', this.apiKey.length);
+    console.log('[GPTService] Initializing... API key present:', !!this.apiKey, 'Length:', this.apiKey.length);
     
-    if (this.apiKey) {
-      // Validate API key format
+    if (this.apiKey && this.apiKey.trim()) {
+      // Validate API key format (OpenAI keys typically start with 'sk-')
       if (!this.apiKey.startsWith('sk-')) {
-        console.warn('WARNING: OPENAI_API_KEY does not start with "sk-". This may be invalid.');
+        console.warn('[GPTService] WARNING: OPENAI_API_KEY does not start with "sk-". This may be invalid.');
       }
       
       this.client = new OpenAI({
         apiKey: this.apiKey
       });
-      console.log('OpenAI client initialized successfully');
+      console.log('[GPTService] ✅ Initialized with API key (length:', this.apiKey.length, ')');
+      console.log('[GPTService] ✅ GPT-4o is ready for conversational responses');
     } else {
-      console.warn('OPENAI_API_KEY not set - GPT-4o will not be available');
-      console.warn('Please set OPENAI_API_KEY in your .env file');
+      console.error('[GPTService] ❌ OPENAI_API_KEY not set - GPT-4o will not be available');
+      console.error('[GPTService] ❌ All questions will fall back to generic templates');
+      console.error('[GPTService] Get your API key at: https://platform.openai.com/api-keys');
     }
   }
 
@@ -43,9 +45,16 @@ class GPTService {
     conversationHistory: any[],
     currentExplanation?: string
   ): Promise<GPTResponse> {
+    console.log('[GPTService] ===== getConversationalResponse CALLED =====');
+    
     if (!this.client) {
-      throw new Error('OpenAI client not initialized. Please set OPENAI_API_KEY.');
+      const errorMsg = 'OpenAI client not initialized. Please set OPENAI_API_KEY.';
+      console.error('[GPTService] ❌', errorMsg);
+      console.error('[GPTService] Check your .env file or environment variables for OPENAI_API_KEY');
+      throw new Error(errorMsg);
     }
+    
+    console.log('[GPTService] ✅ OpenAI client is initialized');
 
     // Build conversation messages
     const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
@@ -88,6 +97,9 @@ Otherwise, provide helpful, direct explanations without boilerplate. Be specific
 
     try {
       console.log('[GPTService] Making API call with', messages.length, 'messages');
+      console.log('[GPTService] Model: gpt-4o');
+      console.log('[GPTService] Temperature: 0.7, Max tokens: 500');
+      
       const completion = await this.client.chat.completions.create({
         model: 'gpt-4o',
         messages: messages,
@@ -95,9 +107,11 @@ Otherwise, provide helpful, direct explanations without boilerplate. Be specific
         max_tokens: 500
       });
 
-      console.log('[GPTService] API response received, choices:', completion.choices?.length || 0);
+      console.log('[GPTService] ✅ API call successful');
+      console.log('[GPTService] Response choices:', completion.choices?.length || 0);
       const responseText = completion.choices[0]?.message?.content || '';
       console.log('[GPTService] Response text length:', responseText.length);
+      console.log('[GPTService] Response preview:', responseText.substring(0, 200));
       
       // Validate response
       if (!responseText || !responseText.trim()) {
@@ -126,7 +140,24 @@ Otherwise, provide helpful, direct explanations without boilerplate. Be specific
         needsDiagram: false
       };
     } catch (error) {
-      console.error('GPT-4o API error:', error);
+      console.error('[GPTService] ===== GPT-4o API ERROR =====');
+      console.error('[GPTService] Error type:', error?.constructor?.name);
+      console.error('[GPTService] Error message:', error instanceof Error ? error.message : String(error));
+      
+      // Check for specific error types
+      const errorMsg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+      if (errorMsg.includes('api key') || errorMsg.includes('authentication') || errorMsg.includes('401')) {
+        console.error('[GPTService] ❌ Authentication failed - OPENAI_API_KEY may be invalid');
+        console.error('[GPTService] Please check your API key at: https://platform.openai.com/api-keys');
+      } else if (errorMsg.includes('rate limit') || errorMsg.includes('429')) {
+        console.error('[GPTService] ❌ Rate limit exceeded. Please wait before trying again.');
+      } else if (errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('connection')) {
+        console.error('[GPTService] ❌ Network error. Check your internet connection.');
+      } else if (errorMsg.includes('quota') || errorMsg.includes('billing')) {
+        console.error('[GPTService] ❌ Quota or billing issue. Check your OpenAI account.');
+      }
+      
+      console.error('[GPTService] Error stack:', error instanceof Error ? error.stack : 'N/A');
       throw error;
     }
   }
