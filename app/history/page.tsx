@@ -15,6 +15,7 @@ import {
   deleteHistoryFolder,
   getHistoryFolder,
   HistoryFolder,
+  getApiBaseUrl,
 } from '@/lib/history';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -34,25 +35,51 @@ function getImageUrl(imagePath: string): string {
   
   // If it's a relative path starting with /uploads/, convert to full backend URL
   if (imagePath.startsWith('/uploads/')) {
-    const apiUrl = 
-      process.env.NEXT_PUBLIC_API_URL || 
-      (typeof window !== 'undefined' && (window as any).__NEXT_DATA__?.env?.NEXT_PUBLIC_API_URL) ||
-      (typeof window !== 'undefined' && (window as any).__ENV__?.NEXT_PUBLIC_API_URL);
+    try {
+      const apiUrl = getApiBaseUrl();
+      if (apiUrl && apiUrl.trim()) {
+        const backendUrl = apiUrl.trim().replace(/\/$/, '');
+        const fullUrl = `${backendUrl}${imagePath}`;
+        console.log('[History] Converted image path to full URL:', fullUrl);
+        return fullUrl;
+      }
+    } catch (error) {
+      console.error('[History] Error getting API base URL:', error);
+    }
     
-    if (apiUrl && apiUrl.trim()) {
-      const backendUrl = apiUrl.trim().replace(/\/$/, '');
-      return `${backendUrl}${imagePath}`;
-    } else if (typeof window !== 'undefined' && window.location.origin.includes('localhost')) {
-      // Development: use localhost:3001
-      return `http://localhost:3001${imagePath}`;
-    } else {
-      // Production fallback: try to use current origin (may not work if backend is separate)
-      console.warn('[History] NEXT_PUBLIC_API_URL not set, using current origin for image URL');
-      return `${typeof window !== 'undefined' ? window.location.origin : ''}${imagePath}`;
+    // Fallback: try to construct from current origin
+    if (typeof window !== 'undefined') {
+      if (window.location.origin.includes('localhost')) {
+        // Development: use localhost:3001
+        return `http://localhost:3001${imagePath}`;
+      } else {
+        // Production fallback: use current origin (may not work if backend is separate)
+        console.warn('[History] Using current origin as fallback for image URL');
+        return `${window.location.origin}${imagePath}`;
+      }
+    }
+    
+    // Server-side fallback
+    return `http://localhost:3001${imagePath}`;
+  }
+  
+  // If it's just a filename without /uploads/, try to construct the full path
+  if (imagePath && !imagePath.includes('/') && !imagePath.startsWith('http')) {
+    try {
+      const apiUrl = getApiBaseUrl();
+      if (apiUrl && apiUrl.trim()) {
+        const backendUrl = apiUrl.trim().replace(/\/$/, '');
+        const fullUrl = `${backendUrl}/uploads/${imagePath}`;
+        console.log('[History] Constructed full URL from filename:', fullUrl);
+        return fullUrl;
+      }
+    } catch (error) {
+      console.error('[History] Error constructing URL from filename:', error);
     }
   }
   
   // Return as is if it doesn't match expected patterns
+  console.warn('[History] Could not convert image path to full URL:', imagePath);
   return imagePath;
 }
 

@@ -720,12 +720,13 @@ app.post('/api/history/session', async (req, res) => {
     // Generate session name if not provided
     let sessionTitle = title;
     if (!sessionTitle) {
-      const nameSource = initialProblem || question || 'Untitled Session';
       try {
-        sessionTitle = await generateSessionName(nameSource);
+        // Generate name from question/problem (explanation not available yet at session creation)
+        sessionTitle = await generateSessionName(question || initialProblem, undefined, domain);
         console.log('[History API] Generated session name:', sessionTitle);
       } catch (error) {
         console.error('[History API] Error generating session name:', error);
+        const nameSource = initialProblem || question || 'Untitled Session';
         sessionTitle = nameSource.length > 60 ? nameSource.substring(0, 57) + '...' : nameSource;
       }
     }
@@ -748,6 +749,56 @@ app.post('/api/history/session', async (req, res) => {
       success: false,
       error: 'Failed to create session',
       details: error instanceof Error ? error.message : 'Unknown error'
+    });
+  }
+});
+
+// Update session title endpoint (for improving title after explanation is available)
+app.put('/api/history/session/:sessionId/title', async (req, res) => {
+  try {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: 'Not authenticated' });
+    }
+
+    const sessionId = parseInt(req.params.sessionId);
+    const { question, explanation, domain } = req.body;
+
+    // Get session to verify ownership
+    const session = historyDb.getSession(sessionId, user.id);
+    if (!session) {
+      return res.status(404).json({ success: false, error: 'Session not found' });
+    }
+
+    // Generate improved title using explanation content
+    try {
+      const improvedTitle = await generateSessionName(
+        question || session.question,
+        explanation,
+        domain || session.domain
+      );
+      
+      // Update the title in database
+      const updated = historyDb.updateSessionTitle(sessionId, user.id, improvedTitle);
+      if (updated) {
+        console.log('[History API] Session title updated:', improvedTitle);
+        res.json({ success: true, title: improvedTitle });
+      } else {
+        res.status(500).json({ success: false, error: 'Failed to update title' });
+      }
+    } catch (error) {
+      console.error('[History API] Error updating session title:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: 'Failed to update title',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  } catch (error) {
+    console.error('[History API] Update title error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to update session title'
     });
   }
 });

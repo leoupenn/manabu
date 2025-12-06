@@ -80,6 +80,30 @@ function getAuthHeaders() {
   return headers;
 }
 
+export async function updateHistorySessionTitle(sessionId: number, question?: string, explanation?: string, domain?: string): Promise<boolean> {
+  try {
+    const apiUrl = getApiBaseUrl();
+    const response = await fetch(`${apiUrl}/api/history/session/${sessionId}/title`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ question, explanation, domain }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('[History Client] Failed to update session title:', response.status, errorText);
+      return false;
+    }
+
+    const data = await response.json();
+    console.log('[History Client] Session title updated:', data);
+    return data.success === true;
+  } catch (error) {
+    console.error('[History Client] Error updating session title:', error);
+    return false;
+  }
+}
+
 export async function createHistorySession(question?: string, title?: string, initialProblem?: string, folderId?: number, domain?: string): Promise<number | null> {
   try {
     const apiUrl = getApiBaseUrl();

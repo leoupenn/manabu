@@ -10,7 +10,7 @@ import SmoothTextReveal from '@/components/SmoothTextReveal';
 import { RoughJSOutput } from '@/services/claudeService';
 import { WebSocketClient } from '@/lib/websocket-client';
 import { getCurrentUser, User } from '@/lib/auth';
-import { createHistorySession, saveHistoryPage } from '@/lib/history';
+import { createHistorySession, saveHistoryPage, updateHistorySessionTitle } from '@/lib/history';
 import { getUserPreferences, UserPreferences } from '@/lib/preferences';
 import QRCodeGenerator from '@/components/QRCodeGenerator';
 
@@ -586,6 +586,22 @@ export default function ExplainPage() {
                   .then((success) => {
                     if (success) {
                       console.log('[History] First page saved successfully');
+                      
+                      // Now that we have the explanation, update the session title with better context
+                      // This creates a more accurate and descriptive name
+                      const sessionQuestion = question || undefined;
+                      const explanation = pageData.explanation;
+                      updateHistorySessionTitle(sessionId, sessionQuestion, explanation, undefined)
+                        .then((titleUpdated) => {
+                          if (titleUpdated) {
+                            console.log('[History] Session title updated with explanation context');
+                          } else {
+                            console.warn('[History] Failed to update session title (non-critical)');
+                          }
+                        })
+                        .catch((error) => {
+                          console.warn('[History] Error updating session title (non-critical):', error);
+                        });
                     } else {
                       console.error('[History] Failed to save first page');
                     }

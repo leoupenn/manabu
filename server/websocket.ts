@@ -15,6 +15,39 @@ const sessions = new Map<string, SessionState>();
 let ioInstance: SocketIOServer | null = null;
 
 /**
+ * Get the full backend URL for constructing image URLs
+ * Tries multiple environment variables that hosting platforms provide
+ */
+function getBackendUrl(): string {
+  // Try multiple sources for the backend URL (in order of preference)
+  let backendUrl = 
+    process.env.BACKEND_URL ||
+    process.env.API_URL ||
+    process.env.RENDER_EXTERNAL_URL || // Render.com
+    process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : null || // Railway
+    process.env.FLY_APP_NAME ? `https://${process.env.FLY_APP_NAME}.fly.dev` : null || // Fly.io
+    process.env.HEROKU_APP_NAME ? `https://${process.env.HEROKU_APP_NAME}.herokuapp.com` : null || // Heroku
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null || // Vercel (though backend usually isn't on Vercel)
+    process.env.NEXT_PUBLIC_API_URL || // Client-side variable (may not be set on server)
+    null;
+  
+  // If no URL found, check if we're in production and log a warning
+  if (!backendUrl) {
+    if (process.env.NODE_ENV === 'production') {
+      console.warn('[getBackendUrl] WARNING: No backend URL configured in production! Using localhost fallback.');
+      console.warn('[getBackendUrl] Please set BACKEND_URL or API_URL environment variable.');
+    }
+    // Fallback to localhost for development
+    backendUrl = process.env.PORT ? `http://localhost:${process.env.PORT}` : 'http://localhost:3001';
+  }
+  
+  // Remove trailing slash
+  const cleanUrl = backendUrl.replace(/\/$/, '');
+  console.log('[getBackendUrl] Using backend URL:', cleanUrl);
+  return cleanUrl;
+}
+
+/**
  * Process image upload and emit explanation to the correct socket
  * This function can be called directly from HTTP endpoints or from socket handlers
  */
@@ -65,12 +98,25 @@ export async function processImageUpload(
     // Convert relative URL to full URL if needed
     let imageUrl = imageData.url;
     let fullImageUrl = imageUrl; // Store full URL for history
+    
+    // Always ensure we have a full URL for storage in history
     if (imageUrl.startsWith('/')) {
-      // Get the backend URL from environment or default to localhost
-      const backendUrl = process.env.NEXT_PUBLIC_ORIGIN || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      // Get the backend URL from environment
+      const backendUrl = getBackendUrl();
       fullImageUrl = `${backendUrl}${imageUrl}`;
       imageUrl = fullImageUrl;
+      console.log('[processImageUpload] Converted relative URL to full URL:', fullImageUrl);
+    } else if (!imageUrl.startsWith('http://') && !imageUrl.startsWith('https://')) {
+      // If it's not a relative path and not a full URL, it might be just a filename
+      // Try to construct a full URL
+      const backendUrl = getBackendUrl();
+      fullImageUrl = `${backendUrl}/uploads/${imageUrl}`;
+      imageUrl = fullImageUrl;
+      console.log('[processImageUpload] Constructed full URL from filename:', fullImageUrl);
     }
+    
+    console.log('[processImageUpload] Final image URL for analysis:', imageUrl);
+    console.log('[processImageUpload] Full image URL for history:', fullImageUrl);
     
     console.log('[processImageUpload] Analyzing image at URL:', imageUrl);
     

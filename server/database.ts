@@ -338,6 +338,16 @@ export const historyDb = {
     return result.changes > 0;
   },
 
+  updateSessionTitle: (sessionId: number, userId: number, title: string) => {
+    const stmt = db.prepare(`
+      UPDATE history_sessions 
+      SET title = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND user_id = ?
+    `);
+    const result = stmt.run(title, sessionId, userId);
+    return result.changes > 0;
+  },
+
   savePage: (sessionId: number, pageIndex: number, pageData: {
     explanation: string;
     latex?: string | string[];

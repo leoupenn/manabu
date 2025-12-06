@@ -206,7 +206,14 @@ export default function SmoothTextReveal({
   }, [revealedLength]);
 
   // Adjust animation speed dynamically when multiplier changes
+  // Only applies when NOT using audio sync (when audioTime is not provided)
   useEffect(() => {
+    // Skip if we're using audio sync - audioTime will handle sync automatically
+    if (audioTime !== undefined && audioTime !== null && audioDuration && audioDuration > 0) {
+      previousSpeedMultiplierRef.current = speedMultiplier;
+      return;
+    }
+    
     // Only adjust if speed actually changed and we're in the middle of revealing
     if (previousSpeedMultiplierRef.current !== speedMultiplier) {
       if (revealedLength > 0 && 
@@ -222,8 +229,7 @@ export default function SmoothTextReveal({
           baseSpeed = 15;
         }
         
-        // Calculate old and new speeds
-        const oldSpeed = baseSpeed * previousSpeedMultiplierRef.current;
+        // Calculate new speed with multiplier
         const newSpeed = baseSpeed * speedMultiplier;
         
         // Adjust startTime so that when we calculate elapsed time with the NEW speed,
@@ -240,7 +246,7 @@ export default function SmoothTextReveal({
       
       previousSpeedMultiplierRef.current = speedMultiplier;
     }
-  }, [speedMultiplier, revealedLength, text.length, isPaused, audioDuration]);
+  }, [speedMultiplier, revealedLength, text.length, isPaused, audioDuration, audioTime]);
 
   // Reset state when text changes
   useEffect(() => {
@@ -290,7 +296,8 @@ export default function SmoothTextReveal({
             // We're inside an incomplete LaTeX expression, find the end
             const latexEnd = remainingText.search(/\$\$|\$|\\\]|\\\)/);
             if (latexEnd !== -1) {
-              targetLength = targetLength + latexEnd + (remainingText.match(/^\$\$/) ? 2 : 1);
+              const matchLength = remainingText.substring(latexEnd).match(/^\$\$/) ? 2 : 1;
+              targetLength = targetLength + latexEnd + matchLength;
             }
           }
         } else if (afterChar && afterChar !== ' ' && afterChar !== '\n' && afterChar !== '\t') {
@@ -309,14 +316,17 @@ export default function SmoothTextReveal({
       }
       
       // Always update to stay in sync with audio (allow going backwards if audio is paused/seeked)
+      // This ensures immediate sync when playback speed changes or audio is seeked
       setRevealedLength(targetLength);
       lastRevealedLengthRef.current = targetLength;
       
       // Update startTime to match current position so if we switch to non-audio mode,
       // the animation continues from the right place at the current speed
+      // This also helps maintain sync when speed multiplier changes
       const now = performance.now();
       const currentSpeed = revealSpeedRef.current;
       if (currentSpeed > 0 && targetLength > 0) {
+        // Calculate the time offset needed to maintain current position
         startTimeRef.current = now - (targetLength / currentSpeed) * 1000;
         pausedTimeRef.current = 0;
       }
@@ -326,6 +336,7 @@ export default function SmoothTextReveal({
       }
       
       // Stop internal animation when syncing with audio
+      // This ensures we only use audio-based sync, not time-based animation
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
         animationFrameRef.current = null;
@@ -341,7 +352,72 @@ export default function SmoothTextReveal({
         startAnimation();
       }
     }
-  }, [audioTime, audioDuration, text.length, isPaused, onRevealProgress, startAnimation, speedMultiplier]);
+  }, [audioTime, audioDuration, text.length, isPaused, onRevealProgress, startAnimation]);
+
+  // Helper function to check if we're in the middle of a LaTeX expression
+  const isInMiddleOfLatex = (text: string, position: number): boolean => {
+    if (position <= 0 || position >= text.length) return false;
+    
+    const before = text.substring(0, position);
+    const after = text.substring(position);
+    
+    // Check for display mode LaTeX ($$...$$) - must check before inline $
+    const lastDollarDollar = before.lastIndexOf('$$');
+    if (lastDollarDollar !== -1) {
+      // Check if there's a closing $$ after position
+      const closingDollarDollar = after.indexOf('$$');
+      if (closingDollarDollar === -1) {
+        return true; // We're in the middle of $$...$$
+      }
+    }
+    
+    // Check for display mode LaTeX (\[...\])
+    const lastBracket = before.lastIndexOf('\\[');
+    if (lastBracket !== -1) {
+      const closingBracket = after.indexOf('\\]');
+      if (closingBracket === -1) {
+        return true; // We're in the middle of \[...\]
+      }
+    }
+    
+    // Check for inline LaTeX ($...$) - but ignore if it's part of $$
+    // We need to find unclosed single $ signs (not part of $$)
+    let unclosedDollar = false;
+    let i = before.length - 1;
+    while (i >= 0) {
+      if (before[i] === '$') {
+        // Check if it's part of $$
+        if (i > 0 && before[i - 1] === '$') {
+          i -= 2; // Skip both $ signs
+          continue;
+        } else {
+          // Found a single $, check if there's a closing one after
+          const closingDollar = after.indexOf('$');
+          if (closingDollar === -1 || (closingDollar < after.length - 1 && after[closingDollar + 1] === '$')) {
+            // No closing $ or next $ is part of $$
+            unclosedDollar = true;
+          }
+          break;
+        }
+      }
+      i--;
+    }
+    
+    if (unclosedDollar) {
+      return true;
+    }
+    
+    // Check for \(...\)
+    const lastParen = before.lastIndexOf('\\(');
+    if (lastParen !== -1) {
+      const closingParen = after.indexOf('\\)');
+      if (closingParen === -1) {
+        return true; // We're in the middle of \(...\)
+      }
+    }
+    
+    return false;
+  };
 
   // Render revealed text with LaTeX support and smooth visual effects
   const renderRevealedText = () => {
@@ -362,6 +438,59 @@ export default function SmoothTextReveal({
       );
     }
 
+    // Check if we're in the middle of a LaTeX expression
+    const inMiddleOfLatex = isInMiddleOfLatex(text, revealedLength);
+    
+    if (inMiddleOfLatex) {
+      // If we're in the middle of LaTeX, find where the LaTeX expression started
+      // and show everything up to that point as LaTeX, then show the incomplete part as plain text
+      const before = text.substring(0, revealedLength);
+      
+      // Find the start of the incomplete LaTeX expression (check display mode first)
+      let latexStart = -1;
+      const lastDollarDollar = before.lastIndexOf('$$');
+      const lastBracket = before.lastIndexOf('\\[');
+      
+      if (lastDollarDollar > lastBracket) {
+        latexStart = lastDollarDollar;
+      } else if (lastBracket > lastDollarDollar) {
+        latexStart = lastBracket;
+      } else {
+        // Check for inline LaTeX, but make sure it's not part of $$
+        const lastParen = before.lastIndexOf('\\(');
+        let lastDollar = -1;
+        // Find last single $ (not part of $$)
+        for (let i = before.length - 1; i >= 0; i--) {
+          if (before[i] === '$') {
+            if (i > 0 && before[i - 1] === '$') {
+              i--; // Skip both $ signs
+              continue;
+            } else {
+              lastDollar = i;
+              break;
+            }
+          }
+        }
+        latexStart = Math.max(lastDollar, lastParen);
+      }
+      
+      if (latexStart !== -1) {
+        // Show everything up to the LaTeX start as LaTeX, then the incomplete part as plain text
+        const safeText = text.substring(0, latexStart);
+        const incompleteLatex = text.substring(latexStart, revealedLength);
+        const remainingText = text.substring(revealedLength);
+        
+        return (
+          <span className="inline">
+            <TextWithLaTeX text={safeText} className="text-base inline" />
+            <span className="text-base inline opacity-100">{incompleteLatex}</span>
+            <span className="opacity-0 inline">{remainingText}</span>
+          </span>
+        );
+      }
+    }
+    
+    // Normal case: not in middle of LaTeX, render normally
     const revealedText = text.substring(0, revealedLength);
     const remainingText = text.substring(revealedLength);
 
