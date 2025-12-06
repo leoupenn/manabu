@@ -234,12 +234,23 @@ export default function SmoothTextReveal({
     // If we have audio timing, sync directly with audio playback
     if (audioTime !== undefined && audioTime !== null && audioDuration && audioDuration > 0 && text.length > 0) {
       // Calculate revealed length based on audio playback position
+      // The audioTime already accounts for playback speed (it's the actual position in the audio file)
+      // When speed changes, audioTime updates naturally as the audio plays, keeping text in sync
       const progress = Math.min(Math.max(audioTime, 0) / audioDuration, 1);
       const targetLength = Math.floor(progress * text.length);
       
       // Always update to stay in sync with audio (allow going backwards if audio is paused/seeked)
       setRevealedLength(targetLength);
       lastRevealedLengthRef.current = targetLength;
+      
+      // Update startTime to match current position so if we switch to non-audio mode,
+      // the animation continues from the right place at the current speed
+      const now = performance.now();
+      const currentSpeed = revealSpeedRef.current;
+      if (currentSpeed > 0 && targetLength > 0) {
+        startTimeRef.current = now - (targetLength / currentSpeed) * 1000;
+        pausedTimeRef.current = 0;
+      }
       
       if (onRevealProgress) {
         onRevealProgress(progress);
@@ -261,7 +272,7 @@ export default function SmoothTextReveal({
         startAnimation();
       }
     }
-  }, [audioTime, audioDuration, text.length, isPaused, onRevealProgress, startAnimation]);
+  }, [audioTime, audioDuration, text.length, isPaused, onRevealProgress, startAnimation, speedMultiplier]);
 
   // Render revealed text with LaTeX support and smooth visual effects
   const renderRevealedText = () => {

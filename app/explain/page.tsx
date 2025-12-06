@@ -724,7 +724,8 @@ export default function ExplainPage() {
                 setAudioTime(currentTime);
                 
                 // Audio sync is now handled by SmoothTextReveal component
-                // We just track the audio time for other components that need it
+                // The currentTime already accounts for playback speed (it's the actual position in the audio file)
+                // So when speed changes, currentTime updates naturally and text reveal stays in sync
               }
             });
             
