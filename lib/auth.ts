@@ -2,27 +2,32 @@
 
 // Get API URL - use environment variable, or construct from current origin, or fallback to localhost
 function getApiBaseUrl(): string {
-  // First, try environment variable
-  if (process.env.NEXT_PUBLIC_API_URL) {
-    return process.env.NEXT_PUBLIC_API_URL;
+  // First, try environment variable (this is set at build time in Next.js)
+  const envApiUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (envApiUrl) {
+    console.log('[API URL] Using NEXT_PUBLIC_API_URL from environment:', envApiUrl);
+    return envApiUrl;
   }
   
   // In browser, try to construct from current origin
   if (typeof window !== 'undefined') {
-    // For production, assume backend is on same domain or use a subdomain
-    // You can customize this logic based on your deployment setup
     const origin = window.location.origin;
     
     // If on localhost, use localhost:3001
     if (origin.includes('localhost')) {
+      console.log('[API URL] Localhost detected, using http://localhost:3001');
       return 'http://localhost:3001';
     }
     
-    // For production, you might need to set NEXT_PUBLIC_API_URL in Vercel
-    // Or use a relative URL if backend is on same domain
-    // Or use your backend URL (e.g., Railway, Render, etc.)
-    console.warn('[Auth] NEXT_PUBLIC_API_URL not set. Please configure it in Vercel environment variables.');
-    return origin; // Fallback to same origin
+    // For production, NEXT_PUBLIC_API_URL MUST be set in Vercel
+    // If not set, this is a configuration error
+    const errorMsg = '[API URL] ERROR: NEXT_PUBLIC_API_URL is not set! Please configure it in Vercel environment variables. Current origin: ' + origin;
+    console.error(errorMsg);
+    alert('Configuration Error: API URL not set. Please contact support.');
+    
+    // Don't fallback to same origin - this will cause 405 errors
+    // Instead, throw an error so it's clear what's wrong
+    throw new Error('NEXT_PUBLIC_API_URL environment variable is not configured. Please set it in Vercel project settings.');
   }
   
   // Server-side fallback
