@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { login, register, getCurrentUser, setAuthToken, getAuthToken } from '@/lib/auth';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 interface LoginFormProps {
   onSuccess?: () => void;
@@ -16,6 +16,8 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTo = searchParams.get('redirect') || '/explain';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,15 +62,15 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
         // Small delay to ensure token is saved and event is processed
         await new Promise(resolve => setTimeout(resolve, 100));
         
-        console.log('[LoginForm] Redirecting to /explain');
+        console.log('[LoginForm] Redirecting to:', redirectTo);
         if (onSuccess) {
           onSuccess();
         } else {
-          router.push('/explain');
+          router.push(redirectTo);
           // Force navigation if router.push doesn't work
           setTimeout(() => {
             if (typeof window !== 'undefined') {
-              window.location.href = '/explain';
+              window.location.href = redirectTo;
             }
           }, 500);
         }
