@@ -8,7 +8,7 @@ import path from 'path';
 import fs from 'fs';
 import { setupWebSocket } from './websocket';
 import { registerUser, loginUser, getAuthUser } from './auth';
-import { historyDb, folderDb, initializeDatabase } from './database';
+import { historyDb, folderDb, userDb, initializeDatabase } from './database';
 import { generateSessionName } from '../services/sessionNameGenerator';
 
 // Ensure database is initialized
@@ -136,13 +136,36 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 app.get('/api/auth/me', (req, res) => {
-  const user = getAuthUser(req);
-  if (user) {
-    // Get user preferences
-    const preferences = userDb.getPreferences(user.id);
-    res.json({ success: true, user, preferences });
-  } else {
-    res.status(401).json({ success: false, error: 'Not authenticated' });
+  try {
+    console.log('[Auth API] /api/auth/me called');
+    console.log('[Auth API] Headers:', {
+      authorization: req.headers.authorization ? 'present' : 'missing',
+      'content-type': req.headers['content-type']
+    });
+    
+    const user = getAuthUser(req);
+    if (user) {
+      console.log('[Auth API] User authenticated:', user.email);
+      try {
+        // Get user preferences
+        const preferences = userDb.getPreferences(user.id);
+        res.json({ success: true, user, preferences });
+      } catch (prefError) {
+        console.error('[Auth API] Error getting preferences:', prefError);
+        // Still return user even if preferences fail
+        res.json({ success: true, user, preferences: { audioEnabled: true } });
+      }
+    } else {
+      console.log('[Auth API] Authentication failed - no user returned');
+      res.status(401).json({ success: false, error: 'Not authenticated' });
+    }
+  } catch (error) {
+    console.error('[Auth API] Error in /api/auth/me:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Internal server error',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    });
   }
 });
 
@@ -189,7 +212,7 @@ app.put('/api/user/preferences', (req, res) => {
 });
 
 // History endpoints
-app.post('/api/history/session', (req, res) => {
+app.post('/api/history/session', async (req, res) => {
   try {
     console.log('[History API] Session creation request received');
     console.log('[History API] Request headers:', {

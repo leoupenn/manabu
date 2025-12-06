@@ -41,6 +41,7 @@ export function removeAuthToken() {
 // API calls
 export async function register(email: string, password: string, name?: string): Promise<AuthResponse> {
   try {
+    console.log('[Auth Client] Attempting registration for:', email);
     const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
       method: 'POST',
       headers: {
@@ -49,14 +50,42 @@ export async function register(email: string, password: string, name?: string): 
       body: JSON.stringify({ email, password, name }),
     });
 
+    console.log('[Auth Client] Registration response status:', response.status);
+    
+    if (!response.ok) {
+      let errorText = '';
+      try {
+        errorText = await response.text();
+        console.error('[Auth Client] Registration failed:', response.status, errorText);
+      } catch (e) {
+        console.error('[Auth Client] Registration failed:', response.status);
+      }
+      return {
+        success: false,
+        error: `Registration failed: ${response.status} ${errorText || response.statusText}`
+      };
+    }
+
     const data = await response.json();
+    console.log('[Auth Client] Registration response data:', { success: data.success, hasToken: !!data.token, hasUser: !!data.user });
     
     if (data.success && data.token) {
+      console.log('[Auth Client] Setting auth token');
       setAuthToken(data.token);
+      // Verify token was set
+      const storedToken = getAuthToken();
+      if (storedToken) {
+        console.log('[Auth Client] Token successfully stored, length:', storedToken.length);
+      } else {
+        console.error('[Auth Client] Token was not stored in localStorage!');
+      }
+    } else {
+      console.error('[Auth Client] Registration response missing token or success flag');
     }
     
     return data;
   } catch (error) {
+    console.error('[Auth Client] Registration exception:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Registration failed'
@@ -66,6 +95,7 @@ export async function register(email: string, password: string, name?: string): 
 
 export async function login(email: string, password: string): Promise<AuthResponse> {
   try {
+    console.log('[Auth Client] Attempting login for:', email);
     const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: {
@@ -74,14 +104,42 @@ export async function login(email: string, password: string): Promise<AuthRespon
       body: JSON.stringify({ email, password }),
     });
 
+    console.log('[Auth Client] Login response status:', response.status);
+    
+    if (!response.ok) {
+      let errorText = '';
+      try {
+        errorText = await response.text();
+        console.error('[Auth Client] Login failed:', response.status, errorText);
+      } catch (e) {
+        console.error('[Auth Client] Login failed:', response.status);
+      }
+      return {
+        success: false,
+        error: `Login failed: ${response.status} ${errorText || response.statusText}`
+      };
+    }
+
     const data = await response.json();
+    console.log('[Auth Client] Login response data:', { success: data.success, hasToken: !!data.token, hasUser: !!data.user });
     
     if (data.success && data.token) {
+      console.log('[Auth Client] Setting auth token');
       setAuthToken(data.token);
+      // Verify token was set
+      const storedToken = getAuthToken();
+      if (storedToken) {
+        console.log('[Auth Client] Token successfully stored, length:', storedToken.length);
+      } else {
+        console.error('[Auth Client] Token was not stored in localStorage!');
+      }
+    } else {
+      console.error('[Auth Client] Login response missing token or success flag');
     }
     
     return data;
   } catch (error) {
+    console.error('[Auth Client] Login exception:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Login failed'
@@ -98,14 +156,25 @@ export async function getCurrentUser(): Promise<User | null> {
     }
 
     console.log('[Auth Client] Token found, length:', token.length);
+    console.log('[Auth Client] Making request to:', `${API_BASE_URL}/api/auth/me`);
+    
     const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
       headers: {
         'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
       },
     });
 
+    console.log('[Auth Client] Response status:', response.status);
+    
     if (!response.ok) {
-      console.error('[Auth Client] Auth check failed:', response.status, response.statusText);
+      let errorText = '';
+      try {
+        errorText = await response.text();
+        console.error('[Auth Client] Auth check failed:', response.status, response.statusText, errorText);
+      } catch (e) {
+        console.error('[Auth Client] Auth check failed:', response.status, response.statusText);
+      }
       // If token is invalid, remove it
       if (response.status === 401) {
         removeAuthToken();
@@ -115,10 +184,12 @@ export async function getCurrentUser(): Promise<User | null> {
     }
 
     const data = await response.json();
+    console.log('[Auth Client] Response data:', data);
     if (data.success && data.user) {
       console.log('[Auth Client] User authenticated:', data.user.email);
       return data.user;
     }
+    console.log('[Auth Client] Response missing user or success flag');
     return null;
   } catch (error) {
     console.error('[Auth Client] Error checking auth:', error);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { login, register, getCurrentUser, setAuthToken } from '@/lib/auth';
+import { login, register, getCurrentUser, setAuthToken, getAuthToken } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 
 interface LoginFormProps {
@@ -30,25 +30,26 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
         result = await register(email, password, name);
       }
 
-      if (result.success) {
-        // Small delay to ensure token is set
-        await new Promise(resolve => setTimeout(resolve, 100));
+      if (result.success && result.user && result.token) {
+        console.log('[LoginForm] Login/Registration successful, user:', result.user.email);
         
-        // Verify user is set
-        const user = await getCurrentUser();
-        if (user) {
-          // Dispatch event to notify Header component
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new Event('auth-login'));
-          }
-          
-          if (onSuccess) {
-            onSuccess();
-          } else {
-            router.push('/explain');
-          }
+        // Verify token was stored
+        const token = getAuthToken();
+        if (!token) {
+          console.error('[LoginForm] Token was not stored in localStorage');
+          setError('Failed to store authentication token. Please try again.');
+          return;
+        }
+        
+        // Dispatch event to notify Header component
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('auth-login'));
+        }
+        
+        if (onSuccess) {
+          onSuccess();
         } else {
-          setError('Failed to verify authentication');
+          router.push('/explain');
         }
       } else {
         setError(result.error || 'Authentication failed');

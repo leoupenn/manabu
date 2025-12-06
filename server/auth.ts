@@ -141,42 +141,73 @@ export function verifyToken(token: string): { valid: boolean; userId?: number; e
 // Get user from token
 export function getUserFromToken(token: string): User | null {
   try {
+    if (!token || token.trim().length === 0) {
+      console.log('[Auth] Empty token provided');
+      return null;
+    }
+    
+    console.log('[Auth] Verifying token, length:', token.length);
     const decoded = jwt.verify(token, JWT_SECRET) as { userId: number; email: string };
+    console.log('[Auth] Token decoded successfully, userId:', decoded.userId);
+    
     const user = userDb.findById(decoded.userId);
-    if (!user) return null;
+    if (!user) {
+      console.log('[Auth] User not found in database for userId:', decoded.userId);
+      return null;
+    }
+    
+    console.log('[Auth] User found:', user.email);
     return {
       id: user.id,
       email: user.email,
       name: user.name
     };
   } catch (error) {
+    console.error('[Auth] Error verifying token:', error);
+    if (error instanceof jwt.JsonWebTokenError) {
+      console.log('[Auth] JWT error:', error.message);
+    } else if (error instanceof jwt.TokenExpiredError) {
+      console.log('[Auth] Token expired');
+    } else if (error instanceof jwt.NotBeforeError) {
+      console.log('[Auth] Token not active yet');
+    }
     return null;
   }
 }
 
 // Middleware to extract user from request
 export function getAuthUser(req: any): User | null {
-  // Check both lowercase and original case for authorization header
-  const authHeader = req.headers.authorization || req.headers.Authorization;
-  
-  if (!authHeader) {
-    console.log('[Auth] No authorization header found. Available headers:', Object.keys(req.headers));
-    return null;
-  }
-  
-  if (!authHeader.startsWith('Bearer ')) {
-    console.log('[Auth] Authorization header does not start with "Bearer ":', authHeader.substring(0, 20));
-    return null;
-  }
+  try {
+    // Check both lowercase and original case for authorization header
+    const authHeader = req.headers.authorization || req.headers.Authorization;
+    
+    if (!authHeader) {
+      console.log('[Auth] No authorization header found. Available headers:', Object.keys(req.headers));
+      return null;
+    }
+    
+    if (!authHeader.startsWith('Bearer ')) {
+      console.log('[Auth] Authorization header does not start with "Bearer ":', authHeader.substring(0, 20));
+      return null;
+    }
 
-  const token = authHeader.substring(7);
-  console.log('[Auth] Token extracted, length:', token.length);
-  const user = getUserFromToken(token);
-  if (!user) {
-    console.log('[Auth] Failed to get user from token - token may be invalid or expired');
-  } else {
-    console.log('[Auth] User authenticated:', user.email);
+    const token = authHeader.substring(7).trim();
+    if (!token || token.length === 0) {
+      console.log('[Auth] Empty token after Bearer prefix');
+      return null;
+    }
+    
+    console.log('[Auth] Token extracted, length:', token.length);
+    const user = getUserFromToken(token);
+    if (!user) {
+      console.log('[Auth] Failed to get user from token - token may be invalid or expired');
+    } else {
+      console.log('[Auth] User authenticated:', user.email);
+    }
+    return user;
+  } catch (error) {
+    console.error('[Auth] Error in getAuthUser:', error);
+    return null;
   }
-  return user;
 }
 
