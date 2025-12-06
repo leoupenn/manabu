@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import QRCodeGenerator from '@/components/QRCodeGenerator';
 
 export default function UploadPage() {
@@ -249,10 +250,10 @@ export default function UploadPage() {
               <div className="text-sm text-gray-600 mt-2 space-y-1">
                 <p className="font-medium">Image sent to your computer!</p>
                 <p className="text-xs text-gray-500">Make sure the explain page is open on your computer to see the explanation.</p>
-                <p className="text-xs text-gray-400 mt-1">If you don't see the explanation, check that:</p>
+                <p className="text-xs text-gray-400 mt-1">If you don&apos;t see the explanation, check that:</p>
                 <ul className="text-xs text-gray-400 list-disc list-inside mt-1 space-y-0.5">
                   <li>The explain page (/) is open on your computer</li>
-                  <li>You're logged in on your computer</li>
+                  <li>You&apos;re logged in on your computer</li>
                   <li>The WebSocket connection is active</li>
                 </ul>
               </div>
@@ -265,10 +266,13 @@ export default function UploadPage() {
             {/* Preview Section */}
             {preview && (
               <div className="relative w-full max-w-md mx-auto">
-                <img 
+                <Image 
                   src={preview} 
                   alt="Preview" 
+                  width={800}
+                  height={600}
                   className="w-full h-auto rounded-lg border-2 border-gray-200"
+                  unoptimized
                 />
                 {isUploading && (
                   <div className="absolute inset-0 bg-black bg-opacity-50 rounded-lg flex items-center justify-center">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { gsap } from 'gsap';
 import TextWithLaTeX from './TextWithLaTeX';
 
@@ -66,7 +66,7 @@ export default function SmoothTextReveal({
         startAnimation();
       }
     }
-  }, [isPaused, revealedLength, text.length]);
+  }, [isPaused, revealedLength, text.length, startAnimation]);
 
 
   // Calculate reveal speed (characters per second)
@@ -92,7 +92,7 @@ export default function SmoothTextReveal({
     revealSpeedRef.current = revealSpeed;
   }, [revealSpeed]);
 
-  const startAnimation = () => {
+  const startAnimation = useCallback(() => {
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
     }
@@ -147,7 +147,7 @@ export default function SmoothTextReveal({
     };
 
     animationFrameRef.current = requestAnimationFrame(animate);
-  };
+  }, [text, onRevealProgress]);
 
   // Animate text container with smooth fade-in as text reveals
   useEffect(() => {
@@ -261,7 +261,7 @@ export default function SmoothTextReveal({
         startAnimation();
       }
     }
-  }, [audioTime, audioDuration, text.length, isPaused, onRevealProgress]);
+  }, [audioTime, audioDuration, text.length, isPaused, onRevealProgress, startAnimation]);
 
   // Render revealed text with LaTeX support and smooth visual effects
   const renderRevealedText = () => {
