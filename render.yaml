@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: manabu-backend
+    env: node
+    buildCommand: npm install && npm rebuild better-sqlite3
+    startCommand: npm run server
+    envVars:
+      - key: NODE_VERSION
+        value: 20.19.6
+
