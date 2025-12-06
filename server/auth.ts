@@ -7,11 +7,13 @@ const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || JWT_SECRET === 'your-secret-key-change-in-production') {
   console.error('⚠️  WARNING: JWT_SECRET is not set or using default value!');
   console.error('⚠️  This will cause all authentication tokens to become invalid if the server restarts.');
-  console.error('⚠️  Please set JWT_SECRET in your .env file with a strong random string.');
+  console.error('⚠️  Please set JWT_SECRET in your .env file (or Vercel environment variables) with a strong random string.');
   console.error('⚠️  Example: JWT_SECRET=your-super-secret-random-string-here');
+  console.error('⚠️  For production, set this in Vercel: Settings > Environment Variables');
 }
 
 // Use a default only for development, but warn about it
+// IMPORTANT: This must be consistent - tokens are signed and verified with the same SECRET
 const SECRET = JWT_SECRET || 'your-secret-key-change-in-production-TEMP-DEV-ONLY';
 const JWT_EXPIRES_IN = '7d';
 
@@ -157,7 +159,9 @@ export function getUserFromToken(token: string): User | null {
     }
     
     console.log('[Auth] Verifying token, length:', token.length);
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: number; email: string };
+    // Use SECRET (which includes fallback) instead of JWT_SECRET directly
+    // This ensures consistency with token signing
+    const decoded = jwt.verify(token, SECRET) as { userId: number; email: string };
     console.log('[Auth] Token decoded successfully, userId:', decoded.userId);
     
     const user = userDb.findById(decoded.userId);
