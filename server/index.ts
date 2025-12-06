@@ -700,7 +700,13 @@ app.get('/', (req, res) => {
 setupWebSocket(io);
 
 const PORT = process.env.PORT || 3001;
-httpServer.listen(PORT, () => {
+httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
+  console.log(`CORS configured for origins:`, allowedOrigins);
+  console.log(`Environment:`, {
+    NODE_ENV: process.env.NODE_ENV,
+    NEXT_PUBLIC_ORIGIN: process.env.NEXT_PUBLIC_ORIGIN,
+    VERCEL_URL: process.env.VERCEL_URL
+  });
 });
 
