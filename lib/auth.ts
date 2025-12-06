@@ -71,8 +71,10 @@ export function removeAuthToken() {
 // API calls
 export async function register(email: string, password: string, name?: string): Promise<AuthResponse> {
   try {
+    const apiUrl = getApiBaseUrl();
     console.log('[Auth Client] Attempting registration for:', email);
-    const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+    console.log('[Auth Client] Using API URL:', apiUrl);
+    const response = await fetch(`${apiUrl}/api/auth/register`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
