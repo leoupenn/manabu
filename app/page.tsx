@@ -9,14 +9,27 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    getCurrentUser().then((user) => {
-      if (user) {
-        router.push('/explain');
-      } else {
-        router.push('/login');
-      }
-      setLoading(false);
-    });
+    // Add a small delay to ensure router is ready
+    const timer = setTimeout(() => {
+      getCurrentUser()
+        .then((user) => {
+          if (user) {
+            router.push('/explain');
+          } else {
+            router.push('/login');
+          }
+        })
+        .catch((error) => {
+          console.error('[Home] Error checking auth:', error);
+          // On error, redirect to login
+          router.push('/login');
+        })
+        .finally(() => {
+          setLoading(false);
+        });
+    }, 100);
+
+    return () => clearTimeout(timer);
   }, [router]);
 
   return (
