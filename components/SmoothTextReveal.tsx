@@ -280,30 +280,21 @@ export default function SmoothTextReveal({
       // The audioTime already accounts for playback speed (it's the actual position in the audio file)
       // When speed changes, audioTime updates naturally as the audio plays, keeping text in sync
       // Use exact progress without any multipliers to ensure perfect sync with audio
-      const progress = Math.min(Math.max(audioTime, 0) / audioDuration, 1);
+      // If audioTime >= audioDuration, ensure text is fully revealed
+      const progress = audioTime >= audioDuration ? 1 : Math.min(Math.max(audioTime, 0) / audioDuration, 1);
       let targetLength = Math.floor(progress * text.length);
       
-      // Ensure we don't cut in the middle of a word or LaTeX expression
-      // Find the nearest safe boundary (word boundary or complete LaTeX expression)
+      // Ensure we don't go beyond text length
+      targetLength = Math.min(targetLength, text.length);
+      
+      // When syncing with audio, we should NOT extend for LaTeX expressions
+      // This causes the text to jump ahead of the audio. Instead, show LaTeX as plain text until complete.
+      // Only extend for word boundaries to avoid cutting words in half
       if (targetLength < text.length) {
-        // Check if we're in the middle of a LaTeX expression
-        const beforeChar = text[targetLength - 1];
         const afterChar = text[targetLength];
         
-        // If we're inside a LaTeX expression, find the end of it
-        if (beforeChar === '$' || beforeChar === '\\') {
-          // We might be at the start of a LaTeX expression, check if it's complete
-          const remainingText = text.substring(targetLength);
-          const latexEndMatch = remainingText.match(/^\$\$|^\$|^\\\]|^\\\)/);
-          if (!latexEndMatch) {
-            // We're inside an incomplete LaTeX expression, find the end
-            const latexEnd = remainingText.search(/\$\$|\$|\\\]|\\\)/);
-            if (latexEnd !== -1) {
-              const matchLength = remainingText.substring(latexEnd).match(/^\$\$/) ? 2 : 1;
-              targetLength = targetLength + latexEnd + matchLength;
-            }
-          }
-        } else if (afterChar && afterChar !== ' ' && afterChar !== '\n' && afterChar !== '\t') {
+        // Only extend for word boundaries, NOT for LaTeX (to maintain sync with audio)
+        if (afterChar && afterChar !== ' ' && afterChar !== '\n' && afterChar !== '\t') {
           // We're in the middle of a word, find the next word boundary
           const nextSpace = text.indexOf(' ', targetLength);
           const nextNewline = text.indexOf('\n', targetLength);
@@ -311,8 +302,8 @@ export default function SmoothTextReveal({
             nextSpace !== -1 ? nextSpace : text.length,
             nextNewline !== -1 ? nextNewline : text.length
           );
-          // Only extend if it's not too far (within 20 characters)
-          if (nextBoundary - targetLength < 20) {
+          // Only extend if it's not too far (within 10 characters to avoid large jumps)
+          if (nextBoundary - targetLength < 10) {
             targetLength = nextBoundary;
           }
         }
@@ -483,11 +474,13 @@ export default function SmoothTextReveal({
         const incompleteLatex = text.substring(latexStart, revealedLength);
         const remainingText = text.substring(revealedLength);
         
+        // IMPORTANT: Only render safeText with LaTeX, show incompleteLatex as plain text
+        // Don't render remainingText with LaTeX to prevent duplicates
         return (
           <span className="inline">
             <TextWithLaTeX text={safeText} className="text-base inline" />
             <span className="text-base inline opacity-100">{incompleteLatex}</span>
-            <span className="opacity-0 inline">{remainingText}</span>
+            <span className="opacity-0 inline" aria-hidden="true">{remainingText}</span>
           </span>
         );
       }
@@ -499,10 +492,12 @@ export default function SmoothTextReveal({
 
     // Render revealed portion with LaTeX, remaining portion invisible
     // Use inline rendering for smoother updates
+    // IMPORTANT: Only render the revealed text with LaTeX, don't render the remaining text
+    // This prevents duplicate LaTeX from appearing
     return (
       <span className="inline">
         <TextWithLaTeX text={revealedText} className="text-base inline" />
-        <span className="opacity-0 inline">{remainingText}</span>
+        <span className="opacity-0 inline" aria-hidden="true">{remainingText}</span>
       </span>
     );
   };

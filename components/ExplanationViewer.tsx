@@ -347,11 +347,28 @@ export default function ExplanationViewer({
         </div>
 
         {/* Additional LaTeX from props (for separate diagrams) */}
-        {latex && latex.length > 0 && (
-          <div className="mt-4">
-            <LaTeXRenderer latex={latex} />
-          </div>
-        )}
+        {/* Only render if latex is provided and it's NOT already in the explanation text */}
+        {latex && latex.length > 0 && (() => {
+          // Check if the LaTeX is already in the explanation text
+          const latexArray = Array.isArray(latex) ? latex : [latex];
+          const latexInExplanation = latexArray.some(l => {
+            if (!l) return false;
+            // Check if this LaTeX string appears in the explanation
+            // Remove delimiters for comparison
+            const latexContent = l.replace(/^\$\$?|^\\(\[|\(|\)|\])|\$\$?$|\\(\[|\(|\)|\])$/g, '').trim();
+            return explanation.includes(latexContent) || explanation.includes(l);
+          });
+          
+          // Only render if it's truly additional LaTeX (not already in explanation)
+          if (!latexInExplanation) {
+            return (
+              <div className="mt-4">
+                <LaTeXRenderer latex={latex} />
+              </div>
+            );
+          }
+          return null;
+        })()}
 
         <canvas
           ref={canvasRef}

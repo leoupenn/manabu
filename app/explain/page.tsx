@@ -834,7 +834,12 @@ export default function ExplainPage() {
               audioElementRef.current = null;
               audioElement = null;
               audioStartTimeRef.current = 0;
-              setAudioTime(0);
+              
+              // Don't reset audioTime to 0 - keep it at the end to maintain text reveal
+              // Set it to the duration to ensure text stays fully revealed
+              if (audioElementInstance.duration && audioElementInstance.duration > 0) {
+                setAudioTime(audioElementInstance.duration);
+              }
               
               if (audioQueueRef.current.length > 0) {
                 setTimeout(() => processAudioQueue(), 100);
@@ -888,6 +893,13 @@ export default function ExplainPage() {
               isPlayingRef.current = false;
               setIsPlaying(false);
               audioSourceRef.current = null;
+              
+              // Don't reset audioTime - keep it at the end to maintain text reveal
+              // The audioTime will be set by the timeupdate event, but if it's not,
+              // we should set it to the duration to ensure text stays fully revealed
+              if (audioBuffer.duration && audioBuffer.duration > 0) {
+                setAudioTime(audioBuffer.duration);
+              }
               
               if (audioQueueRef.current.length > 0) {
                 setTimeout(() => processAudioQueue(), 100);
