@@ -31,31 +31,45 @@ class ClaudeService {
 
   constructor() {
     this.apiKey = process.env.ANTHROPIC_API_KEY || '';
-    if (this.apiKey) {
+    if (this.apiKey && this.apiKey.trim()) {
+      // Validate API key format (Anthropic keys typically start with 'sk-ant-')
+      if (!this.apiKey.startsWith('sk-ant-')) {
+        console.warn('[ClaudeService] WARNING: ANTHROPIC_API_KEY does not start with "sk-ant-". This may be invalid.');
+      }
       this.client = new Anthropic({
         apiKey: this.apiKey
       });
-      console.log('[ClaudeService] Initialized with API key (length:', this.apiKey.length, ')');
+      console.log('[ClaudeService] ✅ Initialized with API key (length:', this.apiKey.length, ')');
+      console.log('[ClaudeService] ✅ Claude 3.5 Sonnet is ready for diagram generation');
     } else {
-      console.warn('[ClaudeService] ANTHROPIC_API_KEY not set - Claude 3.5 Sonnet will not be available');
-      console.warn('[ClaudeService] Diagram generation will fail. Please set ANTHROPIC_API_KEY in .env file');
+      console.error('[ClaudeService] ❌ ANTHROPIC_API_KEY not set - Claude 3.5 Sonnet will not be available');
+      console.error('[ClaudeService] ❌ Diagram generation will fail. Please set ANTHROPIC_API_KEY in .env file');
+      console.error('[ClaudeService] Get your API key at: https://console.anthropic.com/');
     }
   }
 
   async generateDiagram(description: string, context?: string): Promise<RoughJSOutput> {
+    console.log('[ClaudeService] ===== GENERATE DIAGRAM CALLED =====');
+    
     if (!this.client) {
       const errorMsg = 'Anthropic client not initialized. Please set ANTHROPIC_API_KEY in your .env file.';
-      console.error('[ClaudeService]', errorMsg);
+      console.error('[ClaudeService] ❌', errorMsg);
+      console.error('[ClaudeService] Check your .env file or environment variables for ANTHROPIC_API_KEY');
       throw new Error(errorMsg);
     }
     
     if (!description || !description.trim()) {
+      console.error('[ClaudeService] ❌ Diagram description is empty');
       throw new Error('Diagram description is required');
     }
 
-    console.log('[ClaudeService] Generating diagram with description:', description.substring(0, 200));
+    console.log('[ClaudeService] Diagram description:', description.substring(0, 200));
+    console.log('[ClaudeService] Description length:', description.length);
     if (context) {
       console.log('[ClaudeService] Context provided, length:', context.length);
+      console.log('[ClaudeService] Context preview:', context.substring(0, 200));
+    } else {
+      console.log('[ClaudeService] No context provided');
     }
 
     const systemPrompt = `You are a coding engine. Output ONLY valid JSON for Rough.js.
@@ -95,6 +109,10 @@ Output ONLY the JSON, no markdown, no code blocks, no explanations.`;
       : `Generate Rough.js JSON for: ${description}`;
 
     try {
+      console.log('[ClaudeService] Calling Claude API...');
+      console.log('[ClaudeService] Model: claude-3-5-sonnet-20241022');
+      console.log('[ClaudeService] Max tokens: 2000');
+      
       const message = await this.client.messages.create({
         model: 'claude-3-5-sonnet-20241022',
         max_tokens: 2000,
@@ -107,12 +125,16 @@ Output ONLY the JSON, no markdown, no code blocks, no explanations.`;
         ]
       });
 
+      console.log('[ClaudeService] ✅ Claude API call successful');
+      console.log('[ClaudeService] Response content blocks:', message.content.length);
+
       const content = message.content[0];
       if (content.type !== 'text') {
-        throw new Error('Unexpected response type from Claude');
+        console.error('[ClaudeService] ❌ Unexpected response type:', content.type);
+        throw new Error(`Unexpected response type from Claude: ${content.type}`);
       }
 
-      console.log('[ClaudeService] Received response from Claude, length:', content.text.length);
+      console.log('[ClaudeService] ✅ Received text response from Claude, length:', content.text.length);
       console.log('[ClaudeService] Response preview:', content.text.substring(0, 300));
 
       // Extract JSON from response (remove markdown code blocks if present)

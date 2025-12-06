@@ -47,13 +47,45 @@ class TutorService {
         return this.generateExplanation(conversationHistory, currentExplanation);
       }
 
-      // If GPT detected a diagram request, use Claude to generate it
-      if (gptResponse.needsDiagram && gptResponse.diagramRequest) {
+      // Check if this is a geometric question and automatically request a diagram
+      // Even if GPT didn't detect it, we should check for geometric keywords
+      const questionLower = question.toLowerCase();
+      const isGeometricQuestion = 
+        questionLower.includes('triangle') || questionLower.includes('circle') || questionLower.includes('angle') ||
+        questionLower.includes('shape') || questionLower.includes('geometry') || questionLower.includes('coordinate') ||
+        questionLower.includes('graph') || questionLower.includes('plot') || questionLower.includes('diagram') ||
+        questionLower.includes('draw') || questionLower.includes('visual') || questionLower.includes('figure') ||
+        questionLower.includes('rectangle') || questionLower.includes('square') || questionLower.includes('polygon') ||
+        questionLower.includes('perimeter') || questionLower.includes('area') || questionLower.includes('volume') ||
+        questionLower.includes('radius') || questionLower.includes('diameter') || questionLower.includes('circumference') ||
+        questionLower.includes('parallel') || questionLower.includes('perpendicular') || questionLower.includes('intersect') ||
+        questionLower.includes('hypotenuse') || questionLower.includes('pythagorean') || questionLower.includes('theorem');
+
+      console.log('[TutorService] Question analysis:', {
+        question: question.substring(0, 100),
+        isGeometric: isGeometricQuestion,
+        gptDetectedDiagram: gptResponse.needsDiagram,
+        gptDiagramRequest: gptResponse.diagramRequest?.substring(0, 100)
+      });
+
+      // If GPT detected a diagram request OR this is a geometric question, use Claude to generate it
+      if ((gptResponse.needsDiagram && gptResponse.diagramRequest) || isGeometricQuestion) {
         try {
+          // Use GPT's diagram request if available, otherwise create one from the question
+          const diagramDescription = gptResponse.diagramRequest || 
+            `A diagram illustrating: ${question.substring(0, 300)}`;
+          
+          console.log('[TutorService] ===== GENERATING DIAGRAM =====');
+          console.log('[TutorService] Diagram description:', diagramDescription);
+          console.log('[TutorService] Context:', currentExplanation ? currentExplanation.substring(0, 200) : 'none');
+          
           const roughJSData = await claudeService.generateDiagram(
-            gptResponse.diagramRequest,
-            currentExplanation
+            diagramDescription,
+            currentExplanation || question
           );
+
+          console.log('[TutorService] ===== DIAGRAM GENERATED SUCCESSFULLY =====');
+          console.log('[TutorService] Diagram shapes count:', roughJSData?.shapes?.length || 0);
 
           return {
             text: gptResponse.text,
@@ -62,7 +94,17 @@ class TutorService {
             needsDiagram: true
           };
         } catch (claudeError) {
-          console.error('[TutorService] Claude diagram generation failed:', claudeError);
+          console.error('[TutorService] ===== CLAUDE DIAGRAM GENERATION FAILED =====');
+          console.error('[TutorService] Error:', claudeError);
+          console.error('[TutorService] Error message:', claudeError instanceof Error ? claudeError.message : String(claudeError));
+          console.error('[TutorService] Error stack:', claudeError instanceof Error ? claudeError.stack : 'N/A');
+          
+          // Check if it's an API key issue
+          const errorMsg = (claudeError instanceof Error ? claudeError.message : String(claudeError)).toLowerCase();
+          if (errorMsg.includes('api key') || errorMsg.includes('not initialized') || errorMsg.includes('anthropic')) {
+            console.error('[TutorService] ANTHROPIC_API_KEY may not be set or invalid!');
+          }
+          
           // Return GPT response without diagram if Claude fails
           return {
             text: gptResponse.text,
@@ -72,6 +114,7 @@ class TutorService {
         }
       }
 
+      console.log('[TutorService] No diagram needed for this question');
       // Return GPT response (no diagram needed)
       return {
         text: gptResponse.text,
@@ -284,32 +327,60 @@ Step 4: Execute the solution and verify the result.`;
         throw new Error('No text provided for clarification');
       }
 
+      // Get the current explanation for context
+      const currentExplanation = conversationHistory?.find(m => m && m.type === 'explanation')?.content || '';
+      
+      // Build a more specific clarification question with full context
+      const clarificationQuestion = `The student is asking for clarification on this specific part: "${selectedText.trim()}"
+
+Current explanation context:
+${currentExplanation ? currentExplanation.substring(0, 1000) : 'No previous explanation available.'}
+
+Please provide a direct, specific answer that directly addresses what the student is asking about. Be precise and focus on the highlighted part. If this is a geometric problem or involves shapes/angles/diagrams, include a diagram request.`;
+
       // Build a proper conversation history for GPT
       const clarificationHistory = [
         ...(conversationHistory || []),
         {
           type: 'question',
-          content: `Please clarify this part: ${selectedText.trim()}`,
+          content: clarificationQuestion,
           timestamp: Date.now()
         }
       ];
 
       const gptResponse = await gptService.getConversationalResponse(
         clarificationHistory,
-        conversationHistory?.find(m => m && m.type === 'explanation')?.content
+        currentExplanation
       );
 
       if (!gptResponse || !gptResponse.text) {
         throw new Error('Empty response from GPT');
       }
 
+      // Check if this is a geometric question and automatically request a diagram
+      const selectedTextLower = selectedText.toLowerCase();
+      const isGeometricQuestion = 
+        selectedTextLower.includes('triangle') || selectedTextLower.includes('circle') || selectedTextLower.includes('angle') ||
+        selectedTextLower.includes('shape') || selectedTextLower.includes('geometry') || selectedTextLower.includes('coordinate') ||
+        selectedTextLower.includes('graph') || selectedTextLower.includes('plot') || selectedTextLower.includes('diagram') ||
+        selectedTextLower.includes('draw') || selectedTextLower.includes('visual') || selectedTextLower.includes('figure') ||
+        selectedTextLower.includes('rectangle') || selectedTextLower.includes('square') || selectedTextLower.includes('polygon') ||
+        selectedTextLower.includes('perimeter') || selectedTextLower.includes('area') || selectedTextLower.includes('volume') ||
+        selectedTextLower.includes('radius') || selectedTextLower.includes('diameter') || selectedTextLower.includes('circumference');
+
       // If GPT detected a diagram request, generate it with Claude
+      // OR if this is a geometric question, automatically generate a diagram
       let roughJSData: RoughJSOutput | undefined;
-      if (gptResponse.needsDiagram && gptResponse.diagramRequest) {
+      if ((gptResponse.needsDiagram && gptResponse.diagramRequest) || isGeometricQuestion) {
         try {
+          // Use GPT's diagram request if available, otherwise create one from the selected text
+          const diagramDescription = gptResponse.diagramRequest || 
+            `A diagram showing: ${selectedText.substring(0, 200)}`;
+          
+          console.log('[TutorService] Generating diagram for clarification (geometric or requested)');
           roughJSData = await claudeService.generateDiagram(
-            gptResponse.diagramRequest,
-            selectedText
+            diagramDescription,
+            currentExplanation || selectedText
           );
         } catch (claudeError) {
           console.error('Claude diagram generation failed in clarification:', claudeError);
