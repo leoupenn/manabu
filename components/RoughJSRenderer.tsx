@@ -95,12 +95,12 @@ export default function RoughJSRenderer({ data, className = '' }: RoughJSRendere
 
           case 'path':
             if (shape.path && shape.path.length > 0) {
-              const path = new Path2D();
-              path.moveTo(shape.path[0].x, shape.path[0].y);
+              // Convert path points to SVG path string
+              let pathString = `M ${shape.path[0].x} ${shape.path[0].y}`;
               for (let i = 1; i < shape.path.length; i++) {
-                path.lineTo(shape.path[i].x, shape.path[i].y);
+                pathString += ` L ${shape.path[i].x} ${shape.path[i].y}`;
               }
-              generator.path(path, options);
+              generator.path(pathString, options);
             }
             break;
 

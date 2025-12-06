@@ -31,7 +31,7 @@ export default function SmoothTextReveal({
   const pausedTimeRef = useRef<number>(0);
   const isPausedRef = useRef(isPaused);
   const lastRevealedLengthRef = useRef(0);
-  const gsapFadeAnimRef = useRef<gsap.core.Tween | null>(null);
+  const gsapFadeAnimRef = useRef<gsap.Tween | null>(null);
   const previousSpeedMultiplierRef = useRef<number>(speedMultiplier);
   const revealSpeedRef = useRef<number>(0);
   const lastTextRef = useRef<string>('');
@@ -159,7 +159,7 @@ export default function SmoothTextReveal({
     }
 
     // Animate the text container with a subtle fade effect for smooth appearance
-    if (revealedLength > 0) {
+    if (revealedLength > 0 && textContainerRef.current) {
       // Use GSAP for smooth, performant animations
       gsapFadeAnimRef.current = gsap.to(textContainerRef.current, {
         opacity: 1,

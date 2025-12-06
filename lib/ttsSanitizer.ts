@@ -493,21 +493,23 @@ function convertMathToSpeech(mathContent: string): string {
   speech = speech.replace(/\\right\./g, ' ');
   
   // Handle matrix environments (simplify to just the content)
-  speech = speech.replace(/\\begin\{matrix\}(.*?)\\end\{matrix\}/gs, '$1');
-  speech = speech.replace(/\\begin\{pmatrix\}(.*?)\\end\{pmatrix\}/gs, '$1');
-  speech = speech.replace(/\\begin\{bmatrix\}(.*?)\\end\{bmatrix\}/gs, '$1');
-  speech = speech.replace(/\\begin\{vmatrix\}(.*?)\\end\{vmatrix\}/gs, '$1');
-  speech = speech.replace(/\\begin\{Vmatrix\}(.*?)\\end\{Vmatrix\}/gs, '$1');
+  // Use [\s\S] instead of . with s flag for ES2017 compatibility
+  speech = speech.replace(/\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}/g, '$1');
+  speech = speech.replace(/\\begin\{pmatrix\}([\s\S]*?)\\end\{pmatrix\}/g, '$1');
+  speech = speech.replace(/\\begin\{bmatrix\}([\s\S]*?)\\end\{bmatrix\}/g, '$1');
+  speech = speech.replace(/\\begin\{vmatrix\}([\s\S]*?)\\end\{vmatrix\}/g, '$1');
+  speech = speech.replace(/\\begin\{Vmatrix\}([\s\S]*?)\\end\{Vmatrix\}/g, '$1');
   
   // Handle array environments
-  speech = speech.replace(/\\begin\{array\}(.*?)\\end\{array\}/gs, '$1');
+  speech = speech.replace(/\\begin\{array\}([\s\S]*?)\\end\{array\}/g, '$1');
   
   // Handle cases environment
-  speech = speech.replace(/\\begin\{cases\}(.*?)\\end\{cases\}/gs, '$1');
+  // Use [\s\S] instead of . with s flag for ES2017 compatibility
+  speech = speech.replace(/\\begin\{cases\}([\s\S]*?)\\end\{cases\}/g, '$1');
   
   // Handle align and equation environments
-  speech = speech.replace(/\\begin\{align\*?\}(.*?)\\end\{align\*?\}/gs, '$1');
-  speech = speech.replace(/\\begin\{equation\*?\}(.*?)\\end\{equation\*?\}/gs, '$1');
+  speech = speech.replace(/\\begin\{align\*?\}([\s\S]*?)\\end\{align\*?\}/g, '$1');
+  speech = speech.replace(/\\begin\{equation\*?\}([\s\S]*?)\\end\{equation\*?\}/g, '$1');
   
   // Handle line breaks in matrices (replace with comma)
   speech = speech.replace(/\\\\/g, ' , ');

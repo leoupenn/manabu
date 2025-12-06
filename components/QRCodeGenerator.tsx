@@ -12,8 +12,12 @@ export default function QRCodeGenerator({ uploadUrl }: QRCodeGeneratorProps) {
 
   useEffect(() => {
     // Use current window location if uploadUrl is relative
-    if (uploadUrl.startsWith('/')) {
-      setCurrentUrl(`${window.location.origin}${uploadUrl}`);
+    if (typeof window !== 'undefined') {
+      if (uploadUrl.startsWith('/')) {
+        setCurrentUrl(`${window.location.origin}${uploadUrl}`);
+      } else {
+        setCurrentUrl(uploadUrl);
+      }
     } else {
       setCurrentUrl(uploadUrl);
     }

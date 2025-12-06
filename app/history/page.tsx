@@ -601,6 +601,11 @@ export default function HistoryPage() {
                       <h3 className="text-sm font-semibold text-gray-900 truncate w-full mb-1">
                         {session.title || 'Untitled Session'}
                       </h3>
+                      {session.domain && (
+                        <span className="inline-block px-1.5 py-0.5 text-xs font-semibold text-blue-700 bg-blue-100 rounded mb-1">
+                          {session.domain}
+                        </span>
+                      )}
                       <p className="text-xs text-gray-500 mb-2">{session.page_count || 0} pages</p>
                       <div className="flex gap-1">
                         <button

@@ -222,12 +222,13 @@ DIAGRAM_DESCRIPTION: [detailed description of what diagram should be drawn to he
       console.log('[GPT Vision] Full response text:', responseText.substring(0, 500));
       
       // Parse the response - be more flexible with order
-      const problemMatch = responseText.match(/PROBLEM:\s*(.+?)(?=IS_GEOMETRIC:|DIAGRAM_DESCRIPTION:|SOLUTION:|$)/is);
+      // Use [\s\S] instead of . with s flag for ES2017 compatibility
+      const problemMatch = responseText.match(/PROBLEM:\s*([\s\S]+?)(?=IS_GEOMETRIC:|DIAGRAM_DESCRIPTION:|SOLUTION:|$)/i);
       const isGeometricMatch = responseText.match(/IS_GEOMETRIC:\s*(yes|no)/i);
       
       // Try to find DIAGRAM_DESCRIPTION anywhere in the response
       const diagramMatch = responseText.match(/DIAGRAM_DESCRIPTION:\s*([\s\S]+?)(?=\n\s*(?:SOLUTION:|PROBLEM:|IS_GEOMETRIC:)|$)/i);
-      const solutionMatch = responseText.match(/SOLUTION:\s*([\s\S]+?)(?=\n\s*(?:DIAGRAM_DESCRIPTION:|PROBLEM:|IS_GEOMETRIC:)|$)/is);
+      const solutionMatch = responseText.match(/SOLUTION:\s*([\s\S]+?)(?=\n\s*(?:DIAGRAM_DESCRIPTION:|PROBLEM:|IS_GEOMETRIC:)|$)/i);
       
       const problem = problemMatch ? problemMatch[1].trim() : 'Image uploaded.';
       let solution = solutionMatch ? solutionMatch[1].trim() : responseText;
