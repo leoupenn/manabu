@@ -1,0 +1,175 @@
+'use client';
+
+import { useState, useRef, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import QRCodeGenerator from '@/components/QRCodeGenerator';
+
+export default function UploadPage() {
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploaded, setUploaded] = useState(false);
+  const [uploadUrl, setUploadUrl] = useState<string>('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+
+  useEffect(() => {
+    // Generate upload page URL for QR code
+    // The QR code should point to the upload page itself, not the API endpoint
+    // This allows phones to access the upload interface
+    let uploadPageUrl: string;
+    
+    if (typeof window !== 'undefined') {
+      // Client-side: use current origin (works in production)
+      // In development, this will be localhost:3000
+      const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      
+      // Check for explicit production URL in environment
+      const publicUrl = process.env.NEXT_PUBLIC_URL;
+      
+      if (publicUrl) {
+        // Use explicit public URL if provided (for production)
+        uploadPageUrl = `${publicUrl.replace(/\/$/, '')}/upload`;
+      } else if (isDev) {
+        // Development: use current origin (localhost:3000)
+        uploadPageUrl = `${window.location.origin}/upload`;
+      } else {
+        // Production: use current origin (will be the deployed domain)
+        uploadPageUrl = `${window.location.origin}/upload`;
+      }
+    } else {
+      // Server-side: use environment variable or construct from NEXT_PUBLIC_URL
+      const publicUrl = process.env.NEXT_PUBLIC_URL;
+      if (publicUrl) {
+        uploadPageUrl = `${publicUrl.replace(/\/$/, '')}/upload`;
+      } else {
+        // Fallback (shouldn't happen in production)
+        uploadPageUrl = '/upload';
+      }
+    }
+    
+    setUploadUrl(uploadPageUrl);
+  }, []);
+
+  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file');
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+
+      // Upload to Express backend server
+      const wsUrl = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:3001';
+      const backendUrl = wsUrl.replace(/^ws:/, 'http:').replace(/^wss:/, 'https:');
+      const uploadUrl = `${backendUrl}/api/upload`;
+      
+      console.log('Uploading to:', uploadUrl);
+      
+      const response = await fetch(uploadUrl, {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: 'Upload failed' }));
+        throw new Error(errorData.error || `Upload failed with status ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('Upload successful:', data);
+      setUploaded(true);
+      
+      // Store uploaded image info in sessionStorage for the explanation page
+      sessionStorage.setItem('uploadedImage', JSON.stringify({
+        url: data.fileUrl,
+        filename: data.filename
+      }));
+      
+      // Redirect to explanation page after a moment
+      setTimeout(() => {
+        router.push('/explain');
+      }, 2000);
+    } catch (error) {
+      console.error('Upload error:', error);
+      if (error instanceof TypeError && error.message.includes('fetch')) {
+        alert('Failed to connect to backend server. Make sure the backend is running on port 3001.');
+      } else {
+        alert(`Failed to upload image: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+      <div className="max-w-4xl w-full bg-white rounded-lg shadow-lg p-8">
+        <h1 className="text-2xl font-bold text-center mb-6">Upload Problem Image</h1>
+        
+        {uploaded ? (
+          <div className="text-center">
+            <div className="text-green-500 text-4xl mb-4">✓</div>
+            <p className="text-gray-600">Image uploaded successfully!</p>
+            <p className="text-sm text-gray-500 mt-2">Redirecting...</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* QR Code Section */}
+            <div>
+              <QRCodeGenerator uploadUrl={uploadUrl} />
+            </div>
+
+            {/* Upload Section */}
+            <div className="flex flex-col gap-4">
+              <h3 className="text-lg font-semibold">Or Upload Directly</h3>
+              
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-gray-300 rounded-lg p-12 text-center hover:border-blue-500 transition-colors cursor-pointer"
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileSelect}
+                  className="hidden"
+                />
+                
+                {isUploading ? (
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                    <p className="text-gray-600">Uploading...</p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-2">
+                    <svg
+                      className="w-12 h-12 text-gray-400"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLineCap="round"
+                        strokeLineJoin="round"
+                        strokeWidth={2}
+                        d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                      />
+                    </svg>
+                    <p className="text-gray-600">Click to upload or drag and drop</p>
+                    <p className="text-sm text-gray-400">PNG, JPG, GIF up to 10MB</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
+

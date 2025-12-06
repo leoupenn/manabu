@@ -1,0 +1,154 @@
+import Anthropic from '@anthropic-ai/sdk';
+
+export interface RoughJSShape {
+  type: 'line' | 'circle' | 'rectangle' | 'ellipse' | 'path' | 'arc';
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  radius?: number;
+  path?: Array<{ x: number; y: number }>;
+  startAngle?: number;
+  endAngle?: number;
+  options?: {
+    stroke?: string;
+    strokeWidth?: number;
+    fill?: string;
+    roughness?: number;
+    bowing?: number;
+  };
+}
+
+export interface RoughJSOutput {
+  shapes: RoughJSShape[];
+  canvasWidth?: number;
+  canvasHeight?: number;
+}
+
+class ClaudeService {
+  private client: Anthropic | null = null;
+  private apiKey: string;
+
+  constructor() {
+    this.apiKey = process.env.ANTHROPIC_API_KEY || '';
+    if (this.apiKey) {
+      this.client = new Anthropic({
+        apiKey: this.apiKey
+      });
+      console.log('[ClaudeService] Initialized with API key (length:', this.apiKey.length, ')');
+    } else {
+      console.warn('[ClaudeService] ANTHROPIC_API_KEY not set - Claude 3.5 Sonnet will not be available');
+      console.warn('[ClaudeService] Diagram generation will fail. Please set ANTHROPIC_API_KEY in .env file');
+    }
+  }
+
+  async generateDiagram(description: string, context?: string): Promise<RoughJSOutput> {
+    if (!this.client) {
+      const errorMsg = 'Anthropic client not initialized. Please set ANTHROPIC_API_KEY in your .env file.';
+      console.error('[ClaudeService]', errorMsg);
+      throw new Error(errorMsg);
+    }
+    
+    if (!description || !description.trim()) {
+      throw new Error('Diagram description is required');
+    }
+
+    console.log('[ClaudeService] Generating diagram with description:', description.substring(0, 200));
+    if (context) {
+      console.log('[ClaudeService] Context provided, length:', context.length);
+    }
+
+    const systemPrompt = `You are a coding engine. Output ONLY valid JSON for Rough.js.
+
+The JSON must follow this exact structure:
+{
+  "shapes": [
+    {
+      "type": "line" | "circle" | "rectangle" | "ellipse" | "path" | "arc",
+      "x": number,
+      "y": number,
+      "width": number (for rectangle/ellipse),
+      "height": number (for rectangle/ellipse),
+      "radius": number (for circle),
+      "path": [{"x": number, "y": number}, ...] (for path),
+      "startAngle": number (for arc),
+      "endAngle": number (for arc),
+      "options": {
+        "stroke": "#hexcolor",
+        "strokeWidth": number,
+        "fill": "#hexcolor" (optional),
+        "roughness": number (0-3, default 1),
+        "bowing": number (0-5, default 2)
+      }
+    }
+  ],
+  "canvasWidth": number (optional, default 800),
+  "canvasHeight": number (optional, default 600)
+}
+
+Coordinates are relative to canvas (0,0 is top-left).
+Use hand-drawn style: roughness 1-2, bowing 1-3.
+Output ONLY the JSON, no markdown, no code blocks, no explanations.`;
+
+    const userPrompt = context 
+      ? `Context: ${context}\n\nGenerate Rough.js JSON for: ${description}`
+      : `Generate Rough.js JSON for: ${description}`;
+
+    try {
+      const message = await this.client.messages.create({
+        model: 'claude-3-5-sonnet-20241022',
+        max_tokens: 2000,
+        system: systemPrompt,
+        messages: [
+          {
+            role: 'user',
+            content: userPrompt
+          }
+        ]
+      });
+
+      const content = message.content[0];
+      if (content.type !== 'text') {
+        throw new Error('Unexpected response type from Claude');
+      }
+
+      console.log('[ClaudeService] Received response from Claude, length:', content.text.length);
+      console.log('[ClaudeService] Response preview:', content.text.substring(0, 300));
+
+      // Extract JSON from response (remove markdown code blocks if present)
+      let jsonText = content.text.trim();
+      jsonText = jsonText.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+
+      console.log('[ClaudeService] Extracted JSON text, length:', jsonText.length);
+
+      // Parse JSON
+      let parsed: RoughJSOutput;
+      try {
+        parsed = JSON.parse(jsonText) as RoughJSOutput;
+      } catch (parseError) {
+        console.error('[ClaudeService] JSON parse error:', parseError);
+        console.error('[ClaudeService] JSON text that failed to parse:', jsonText.substring(0, 500));
+        throw new Error(`Failed to parse JSON from Claude: ${parseError instanceof Error ? parseError.message : String(parseError)}`);
+      }
+
+      // Validate structure
+      if (!parsed.shapes || !Array.isArray(parsed.shapes)) {
+        console.error('[ClaudeService] Invalid JSON structure - missing shapes array');
+        console.error('[ClaudeService] Parsed object:', JSON.stringify(parsed, null, 2));
+        throw new Error('Invalid JSON structure: missing shapes array');
+      }
+
+      console.log('[ClaudeService] Successfully parsed diagram with', parsed.shapes.length, 'shapes');
+      return parsed;
+    } catch (error) {
+      console.error('Claude API error:', error);
+      if (error instanceof SyntaxError) {
+        console.error('Failed to parse JSON from Claude response');
+      }
+      throw error;
+    }
+  }
+}
+
+export const claudeService = new ClaudeService();
+

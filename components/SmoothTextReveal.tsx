@@ -1,0 +1,313 @@
+'use client';
+
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { gsap } from 'gsap';
+import TextWithLaTeX from './TextWithLaTeX';
+
+interface SmoothTextRevealProps {
+  text: string;
+  isPaused?: boolean;
+  audioDuration?: number;
+  audioTime?: number; // Current audio playback time for sync
+  onRevealProgress?: (progress: number) => void;
+  className?: string;
+}
+
+export default function SmoothTextReveal({
+  text,
+  isPaused = false,
+  audioDuration,
+  audioTime,
+  onRevealProgress,
+  className = '',
+  speedMultiplier = 1.0
+}: SmoothTextRevealProps) {
+  const [revealedLength, setRevealedLength] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const textContainerRef = useRef<HTMLDivElement>(null);
+  const animationFrameRef = useRef<number | null>(null);
+  const startTimeRef = useRef<number | null>(null);
+  const pausedTimeRef = useRef<number>(0);
+  const isPausedRef = useRef(isPaused);
+  const lastRevealedLengthRef = useRef(0);
+  const gsapFadeAnimRef = useRef<gsap.core.Tween | null>(null);
+  const previousSpeedMultiplierRef = useRef<number>(speedMultiplier);
+  const revealSpeedRef = useRef<number>(0);
+  const lastTextRef = useRef<string>('');
+
+  // Update pause ref when prop changes
+  useEffect(() => {
+    const wasPaused = isPausedRef.current;
+    isPausedRef.current = isPaused;
+
+    if (isPaused && !wasPaused) {
+      // Just paused - store current time
+      if (startTimeRef.current !== null) {
+        pausedTimeRef.current += (performance.now() - startTimeRef.current) / 1000;
+        startTimeRef.current = null;
+      }
+      // Pause GSAP animation
+      if (gsapFadeAnimRef.current) {
+        gsapFadeAnimRef.current.pause();
+      }
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+    } else if (!isPaused && wasPaused) {
+      // Just resumed - restart animation
+      startTimeRef.current = performance.now();
+      // Resume GSAP animation
+      if (gsapFadeAnimRef.current) {
+        gsapFadeAnimRef.current.resume();
+      }
+      if (revealedLength < text.length) {
+        startAnimation();
+      }
+    }
+  }, [isPaused, revealedLength, text.length]);
+
+
+  // Calculate reveal speed (characters per second)
+  // Use a smoother, more natural reading speed
+  // Apply speed multiplier to adjust reveal speed
+  const revealSpeed = useMemo(() => {
+    let baseSpeed: number;
+    if (audioDuration && audioDuration > 0) {
+      // Sync with audio - slightly faster to account for pauses in speech
+      baseSpeed = (text.length / audioDuration) * 1.05;
+    } else {
+      // Default: ~150 words per minute = ~2.5 words per second
+      // Average word length ~5 chars, so ~12.5 chars per second
+      // Use slightly faster for more engaging reveal
+      baseSpeed = 15;
+    }
+    // Apply speed multiplier (0.5x to 2.0x)
+    return baseSpeed * speedMultiplier;
+  }, [text.length, audioDuration, speedMultiplier]);
+
+  // Update ref so animation function always uses current speed
+  useEffect(() => {
+    revealSpeedRef.current = revealSpeed;
+  }, [revealSpeed]);
+
+  const startAnimation = () => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+    }
+
+    if (startTimeRef.current === null) {
+      startTimeRef.current = performance.now();
+    }
+
+    const animate = (currentTime: number) => {
+      if (isPausedRef.current) {
+        animationFrameRef.current = null;
+        return;
+      }
+
+      if (startTimeRef.current === null) {
+        startTimeRef.current = currentTime;
+      }
+
+      // Use elapsed time for time-based reveal
+      // Use ref to get current speed (not captured closure value)
+      const currentSpeed = revealSpeedRef.current;
+      const elapsed = (currentTime - startTimeRef.current) / 1000 + pausedTimeRef.current;
+      const targetLength = Math.min(
+        Math.floor(elapsed * currentSpeed),
+        text.length
+      );
+
+      // Update more frequently for smoother animation (every frame if changed)
+      if (targetLength !== lastRevealedLengthRef.current) {
+        setRevealedLength(targetLength);
+        lastRevealedLengthRef.current = targetLength;
+
+        // Call progress callback
+        if (onRevealProgress) {
+          const progress = text.length > 0 ? targetLength / text.length : 0;
+          onRevealProgress(progress);
+        }
+      }
+      
+      // Always continue animation frame for smooth updates
+
+      if (targetLength < text.length) {
+        animationFrameRef.current = requestAnimationFrame(animate);
+      } else {
+        // Animation complete
+        animationFrameRef.current = null;
+        setRevealedLength(text.length);
+        if (onRevealProgress) {
+          onRevealProgress(1);
+        }
+      }
+    };
+
+    animationFrameRef.current = requestAnimationFrame(animate);
+  };
+
+  // Animate text container with smooth fade-in as text reveals
+  useEffect(() => {
+    if (!textContainerRef.current) return;
+
+    // Kill previous animation
+    if (gsapFadeAnimRef.current) {
+      gsapFadeAnimRef.current.kill();
+    }
+
+    // Animate the text container with a subtle fade effect for smooth appearance
+    if (revealedLength > 0) {
+      // Use GSAP for smooth, performant animations
+      gsapFadeAnimRef.current = gsap.to(textContainerRef.current, {
+        opacity: 1,
+        duration: 0.4,
+        ease: 'power2.out',
+        overwrite: true
+      });
+    }
+  }, [revealedLength]);
+
+  // Adjust animation speed dynamically when multiplier changes
+  useEffect(() => {
+    // Only adjust if speed actually changed and we're in the middle of revealing
+    if (previousSpeedMultiplierRef.current !== speedMultiplier) {
+      if (revealedLength > 0 && 
+          revealedLength < text.length && 
+          !isPaused && 
+          startTimeRef.current !== null) {
+        
+        // Calculate base speed (without multiplier)
+        let baseSpeed: number;
+        if (audioDuration && audioDuration > 0) {
+          baseSpeed = (text.length / audioDuration) * 1.05;
+        } else {
+          baseSpeed = 15;
+        }
+        
+        // Calculate old and new speeds
+        const oldSpeed = baseSpeed * previousSpeedMultiplierRef.current;
+        const newSpeed = baseSpeed * speedMultiplier;
+        
+        // Adjust startTime so that when we calculate elapsed time with the NEW speed,
+        // we maintain the same revealedLength (no jump)
+        // We want: revealedLength = (now - newStartTime) / 1000 * newSpeed
+        // So: newStartTime = now - (revealedLength / newSpeed) * 1000
+        const now = performance.now();
+        startTimeRef.current = now - (revealedLength / newSpeed) * 1000;
+        pausedTimeRef.current = 0;
+        
+        // The animation function will automatically use the new speed from revealSpeedRef
+        // No need to restart, just let it continue with the adjusted startTime
+      }
+      
+      previousSpeedMultiplierRef.current = speedMultiplier;
+    }
+  }, [speedMultiplier, revealedLength, text.length, isPaused, audioDuration]);
+
+  // Reset state when text changes
+  useEffect(() => {
+    // Only reset if text actually changed
+    if (lastTextRef.current !== text) {
+      setRevealedLength(0);
+      lastRevealedLengthRef.current = 0;
+      startTimeRef.current = null;
+      pausedTimeRef.current = 0;
+      lastTextRef.current = text;
+
+      // Clean up animations
+      if (gsapFadeAnimRef.current) {
+        gsapFadeAnimRef.current.kill();
+        gsapFadeAnimRef.current = null;
+      }
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+    }
+  }, [text]);
+
+  // Sync text reveal with audio time if audioTime is provided
+  useEffect(() => {
+    // If we have audio timing, sync directly with audio playback
+    if (audioTime !== undefined && audioTime !== null && audioDuration && audioDuration > 0 && text.length > 0) {
+      // Calculate revealed length based on audio playback position
+      const progress = Math.min(Math.max(audioTime, 0) / audioDuration, 1);
+      const targetLength = Math.floor(progress * text.length);
+      
+      // Always update to stay in sync with audio (allow going backwards if audio is paused/seeked)
+      setRevealedLength(targetLength);
+      lastRevealedLengthRef.current = targetLength;
+      
+      if (onRevealProgress) {
+        onRevealProgress(progress);
+      }
+      
+      // Stop internal animation when syncing with audio
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+      
+      return;
+    }
+
+    // If not syncing with audio, use internal animation
+    if (!isPaused && text.length > 0) {
+      // Only start if we don't have audio timing
+      if (!animationFrameRef.current && startTimeRef.current === null) {
+        startAnimation();
+      }
+    }
+  }, [audioTime, audioDuration, text.length, isPaused, onRevealProgress]);
+
+  // Render revealed text with LaTeX support and smooth visual effects
+  const renderRevealedText = () => {
+    if (revealedLength === 0) {
+      return (
+        <span className="opacity-0 inline-block" style={{ minHeight: '1.5em' }}>
+          {text}
+        </span>
+      );
+    }
+
+    if (revealedLength >= text.length) {
+      return (
+        <TextWithLaTeX 
+          text={text} 
+          className="text-base opacity-100 transition-opacity duration-300" 
+        />
+      );
+    }
+
+    const revealedText = text.substring(0, revealedLength);
+    const remainingText = text.substring(revealedLength);
+
+    // Render revealed portion with LaTeX, remaining portion invisible
+    // Use inline rendering for smoother updates
+    return (
+      <span className="inline">
+        <TextWithLaTeX text={revealedText} className="text-base inline" />
+        <span className="opacity-0 inline">{remainingText}</span>
+      </span>
+    );
+  };
+
+  return (
+    <div ref={containerRef} className={className}>
+      <div 
+        ref={textContainerRef}
+        className="whitespace-pre-wrap leading-relaxed"
+        style={{
+          opacity: revealedLength > 0 ? 1 : 0,
+          willChange: 'opacity',
+          transform: 'translateZ(0)' // GPU acceleration
+        }}
+      >
+        {renderRevealedText()}
+      </div>
+    </div>
+  );
+}
+

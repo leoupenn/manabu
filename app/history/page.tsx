@@ -1,0 +1,691 @@
+'use client';
+
+import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import { getCurrentUser, User } from '@/lib/auth';
+import {
+  listHistorySessions,
+  getHistorySession,
+  deleteHistorySession,
+  moveHistorySession,
+  HistorySession,
+  listHistoryFolders,
+  createHistoryFolder,
+  updateHistoryFolder,
+  deleteHistoryFolder,
+  getHistoryFolder,
+  HistoryFolder,
+} from '@/lib/history';
+import Link from 'next/link';
+import TextWithLaTeX from '@/components/TextWithLaTeX';
+import RoughJSRenderer from '@/components/RoughJSRenderer';
+
+type ViewMode = 'details' | 'icons';
+
+export default function HistoryPage() {
+  const [user, setUser] = useState<User | null>(null);
+  const [sessions, setSessions] = useState<HistorySession[]>([]);
+  const [folders, setFolders] = useState<HistoryFolder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedSession, setSelectedSession] = useState<HistorySession | null>(null);
+  const [currentFolderId, setCurrentFolderId] = useState<number | undefined>(undefined);
+  const [viewMode, setViewMode] = useState<ViewMode>('details');
+  const [showCreateFolder, setShowCreateFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [editingFolder, setEditingFolder] = useState<HistoryFolder | null>(null);
+  const [draggedItem, setDraggedItem] = useState<{ type: 'session' | 'folder'; id: number } | null>(null);
+  const [showFolderImageUpload, setShowFolderImageUpload] = useState<number | null>(null);
+  const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    getCurrentUser().then((currentUser) => {
+      if (!currentUser) {
+        router.push('/login');
+      } else {
+        setUser(currentUser);
+        loadData();
+      }
+    });
+  }, [router, currentFolderId]);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [sessionsData, foldersData] = await Promise.all([
+        listHistorySessions(100, 0, currentFolderId),
+        listHistoryFolders(currentFolderId),
+      ]);
+      setSessions(sessionsData);
+      setFolders(foldersData);
+    } catch (error) {
+      console.error('Failed to load data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleViewSession = async (sessionId: number) => {
+    try {
+      const session = await getHistorySession(sessionId);
+      if (session) {
+        setSelectedSession(session);
+      }
+    } catch (error) {
+      console.error('Failed to load session:', error);
+    }
+  };
+
+  const handleDeleteSession = async (sessionId: number) => {
+    if (!confirm('Are you sure you want to delete this session?')) {
+      return;
+    }
+
+    try {
+      const success = await deleteHistorySession(sessionId);
+      if (success) {
+        setSessions(sessions.filter((s) => s.id !== sessionId));
+        if (selectedSession?.id === sessionId) {
+          setSelectedSession(null);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to delete session:', error);
+    }
+  };
+
+  const handleCreateFolder = async () => {
+    if (!newFolderName.trim()) {
+      alert('Please enter a folder name');
+      return;
+    }
+
+    try {
+      const folderId = await createHistoryFolder(newFolderName.trim(), currentFolderId);
+      if (folderId) {
+        setNewFolderName('');
+        setShowCreateFolder(false);
+        loadData();
+      }
+    } catch (error) {
+      console.error('Failed to create folder:', error);
+      alert('Failed to create folder');
+    }
+  };
+
+  const handleUpdateFolder = async (folder: HistoryFolder, updates: { name?: string; iconImageUrl?: string }) => {
+    try {
+      const success = await updateHistoryFolder(folder.id, updates);
+      if (success) {
+        setEditingFolder(null);
+        loadData();
+      }
+    } catch (error) {
+      console.error('Failed to update folder:', error);
+      alert('Failed to update folder');
+    }
+  };
+
+  const handleDeleteFolder = async (folderId: number) => {
+    if (!confirm('Are you sure you want to delete this folder? All items inside will be moved to the parent folder.')) {
+      return;
+    }
+
+    try {
+      const success = await deleteHistoryFolder(folderId);
+      if (success) {
+        loadData();
+      }
+    } catch (error) {
+      console.error('Failed to delete folder:', error);
+      alert('Failed to delete folder');
+    }
+  };
+
+  const handleDragStart = (e: React.DragEvent, type: 'session' | 'folder', id: number) => {
+    setDraggedItem({ type, id });
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  };
+
+  const handleDrop = async (e: React.DragEvent, targetFolderId?: number) => {
+    e.preventDefault();
+    if (!draggedItem) return;
+
+    try {
+      if (draggedItem.type === 'session') {
+        await moveHistorySession(draggedItem.id, targetFolderId);
+      } else if (draggedItem.type === 'folder') {
+        await updateHistoryFolder(draggedItem.id, { parentFolderId: targetFolderId });
+      }
+      setDraggedItem(null);
+      loadData();
+    } catch (error) {
+      console.error('Failed to move item:', error);
+      alert('Failed to move item');
+    }
+  };
+
+  const handleFolderImageUpload = async (folderId: number, file: File) => {
+    try {
+      // Convert file to base64 data URL
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        const base64String = reader.result as string;
+        await updateHistoryFolder(folderId, { iconImageUrl: base64String });
+        setShowFolderImageUpload(null);
+        loadData();
+      };
+      reader.readAsDataURL(file);
+    } catch (error) {
+      console.error('Failed to upload folder image:', error);
+      alert('Failed to upload folder image');
+    }
+  };
+
+  const [breadcrumbs, setBreadcrumbs] = useState<{ id?: number; name: string }[]>([]);
+
+  useEffect(() => {
+    const loadBreadcrumbs = async () => {
+      const breadcrumbsList: { id?: number; name: string }[] = [{ name: 'Home' }];
+      let folderId = currentFolderId;
+      
+      while (folderId) {
+        const folder = await getHistoryFolder(folderId);
+        if (folder) {
+          breadcrumbsList.unshift({ id: folder.id, name: folder.name });
+          folderId = folder.parentFolderId;
+        } else {
+          break;
+        }
+      }
+      
+      setBreadcrumbs(breadcrumbsList);
+    };
+    
+    loadBreadcrumbs();
+  }, [currentFolderId]);
+
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleString();
+  };
+
+  if (loading && !selectedSession) {
+    return (
+      <div className="min-h-screen bg-gray-50 p-8">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center">Loading...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (selectedSession) {
+  return (
+    <div className="min-h-screen bg-gray-50 p-8">
+      <div className="max-w-7xl mx-auto">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h2 className="text-2xl font-semibold">{selectedSession.title || 'Untitled Session'}</h2>
+              <p className="text-sm text-gray-500 mt-1">{formatDate(selectedSession.created_at)}</p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setSelectedSession(null)}
+                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
+                >
+                  Back
+                </button>
+                <button
+                  onClick={() => handleDeleteSession(selectedSession.id)}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+
+          {selectedSession.question && (
+            <div className="mb-4 p-4 bg-blue-50 rounded-lg">
+              <p className="font-semibold text-blue-900">Question:</p>
+              <p className="text-blue-800">{selectedSession.question}</p>
+              </div>
+            )}
+
+            {selectedSession.pages && selectedSession.pages.length > 0 ? (
+              <div className="space-y-6">
+                {selectedSession.pages.map((page, index) => (
+                  <div key={page.id} className="border-b border-gray-200 pb-6 last:border-b-0">
+                    <div className="mb-2 text-sm text-gray-500">Page {index + 1}</div>
+                    {page.question && (
+                    <div className="mb-2 text-sm font-semibold text-gray-700">Q: {page.question}</div>
+                    )}
+                    <div className="prose max-w-none">
+                      <TextWithLaTeX text={page.explanation} className="text-gray-800" />
+                    </div>
+                    {page.roughJSData && (
+                      <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+                        <RoughJSRenderer data={page.roughJSData} className="w-full" />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-gray-500">No pages in this session</p>
+            )}
+          </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-8">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="mb-6 flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">History</h1>
+            {/* Breadcrumbs */}
+            <div className="mt-2 flex items-center gap-2 text-sm text-gray-600">
+              {breadcrumbs.map((crumb, index) => (
+                <span key={index} className="flex items-center gap-2">
+                  {index > 0 && <span>/</span>}
+                  <button
+                    onClick={() => setCurrentFolderId(crumb.id)}
+                    className="hover:text-blue-600"
+                  >
+                    {crumb.name}
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            {/* View Mode Toggle */}
+            <div className="flex items-center gap-2 bg-white rounded-lg p-1 shadow-sm">
+              <button
+                onClick={() => setViewMode('details')}
+                className={`px-3 py-1 rounded ${viewMode === 'details' ? 'bg-blue-600 text-white' : 'text-gray-600'}`}
+                title="Details View"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                </svg>
+              </button>
+              <button
+                onClick={() => setViewMode('icons')}
+                className={`px-3 py-1 rounded ${viewMode === 'icons' ? 'bg-blue-600 text-white' : 'text-gray-600'}`}
+                title="Icons View"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                </svg>
+              </button>
+            </div>
+            <button
+              onClick={() => setShowCreateFolder(true)}
+              className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 flex items-center gap-2"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              New Folder
+            </button>
+                <Link
+                  href="/explain"
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            >
+              New Session
+            </Link>
+          </div>
+        </div>
+
+        {/* Create Folder Modal */}
+        {showCreateFolder && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-white rounded-lg p-6 max-w-md w-full">
+              <h2 className="text-xl font-semibold mb-4">Create New Folder</h2>
+              <input
+                type="text"
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                placeholder="Folder name"
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg mb-4"
+                autoFocus
+                onKeyPress={(e) => {
+                  if (e.key === 'Enter') {
+                    handleCreateFolder();
+                  }
+                }}
+              />
+              <div className="flex gap-2 justify-end">
+                <button
+                  onClick={() => {
+                    setShowCreateFolder(false);
+                    setNewFolderName('');
+                  }}
+                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleCreateFolder}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                >
+                  Create
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Content */}
+        {sessions.length === 0 && folders.length === 0 ? (
+          <div className="bg-white rounded-lg shadow-lg p-8 text-center">
+            <p className="text-gray-500 text-lg">No items yet</p>
+            <div className="mt-4 flex gap-4 justify-center">
+              <button
+                onClick={() => setShowCreateFolder(true)}
+                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
+              >
+                Create Folder
+              </button>
+              <Link
+                href="/explain"
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                >
+                  Start a new session
+                </Link>
+              </div>
+          </div>
+        ) : (
+          <>
+            {viewMode === 'details' ? (
+              <div className="space-y-4">
+                {/* Folders */}
+                {folders.map((folder) => (
+                  <div
+                    key={folder.id}
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, 'folder', folder.id)}
+                    onDragOver={handleDragOver}
+                    onDrop={(e) => {
+                      e.stopPropagation();
+                      handleDrop(e, folder.id);
+                    }}
+                    className="bg-white rounded-lg shadow-lg p-4 hover:shadow-xl transition-shadow cursor-move"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div
+                        className="flex items-center gap-4 flex-1 cursor-pointer"
+                        onClick={() => setCurrentFolderId(folder.id)}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                      >
+                        {folder.iconImageUrl ? (
+                          <img
+                            src={folder.iconImageUrl}
+                            alt={folder.name}
+                            className="w-12 h-12 object-cover rounded"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 bg-yellow-100 rounded flex items-center justify-center">
+                            <svg className="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                            </svg>
+                          </div>
+                        )}
+                        <div>
+                          <h3 className="text-lg font-semibold text-gray-900">{folder.name}</h3>
+                          <p className="text-sm text-gray-500">Folder</p>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setEditingFolder(folder)}
+                          className="px-3 py-1 text-sm bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleDeleteFolder(folder.id)}
+                          className="px-3 py-1 text-sm bg-red-600 text-white rounded hover:bg-red-700"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Sessions */}
+                {sessions.map((session) => (
+                <div
+                  key={session.id}
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, 'session', session.id)}
+                    onDragOver={handleDragOver}
+                    onDrop={(e) => {
+                      e.stopPropagation();
+                      handleDrop(e, currentFolderId);
+                    }}
+                    className="bg-white rounded-lg shadow-lg p-6 hover:shadow-xl transition-shadow cursor-move"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1">
+                      <h3 className="text-xl font-semibold text-gray-900 mb-1">
+                        {session.title || 'Untitled Session'}
+                      </h3>
+                        {session.question && (
+                          <p className="text-gray-600 mb-2 line-clamp-2">{session.question}</p>
+                      )}
+                      <div className="flex items-center gap-4 text-sm text-gray-500">
+                        <span>{formatDate(session.created_at)}</span>
+                        <span>•</span>
+                        <span>{session.page_count || 0} pages</span>
+                      </div>
+                    </div>
+                    <div className="flex gap-2 ml-4">
+                      <button
+                        onClick={() => handleViewSession(session.id)}
+                        className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                      >
+                        View
+                      </button>
+                      <button
+                        onClick={() => handleDeleteSession(session.id)}
+                        className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                {/* Folders */}
+                {folders.map((folder) => (
+                  <div
+                    key={folder.id}
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, 'folder', folder.id)}
+                    onDragOver={handleDragOver}
+                    onDrop={(e) => {
+                      e.stopPropagation();
+                      handleDrop(e, folder.id);
+                    }}
+                    className="bg-white rounded-lg shadow-lg p-4 hover:shadow-xl transition-shadow cursor-move text-center"
+                  >
+                    <div
+                      className="flex flex-col items-center cursor-pointer"
+                      onClick={() => setCurrentFolderId(folder.id)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                    >
+                      {folder.iconImageUrl ? (
+                        <img
+                          src={folder.iconImageUrl}
+                          alt={folder.name}
+                          className="w-20 h-20 object-cover rounded mb-2"
+                        />
+                      ) : (
+                        <div className="w-20 h-20 bg-yellow-100 rounded mb-2 flex items-center justify-center">
+                          <svg className="w-12 h-12 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                          </svg>
+                        </div>
+                      )}
+                      <h3 className="text-sm font-semibold text-gray-900 truncate w-full">{folder.name}</h3>
+                      <div className="mt-2 flex gap-1">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingFolder(folder);
+                          }}
+                          className="px-2 py-1 text-xs bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteFolder(folder.id);
+                          }}
+                          className="px-2 py-1 text-xs bg-red-600 text-white rounded hover:bg-red-700"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Sessions */}
+                {sessions.map((session) => (
+                  <div
+                    key={session.id}
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, 'session', session.id)}
+                    onDragOver={handleDragOver}
+                    onDrop={(e) => {
+                      e.stopPropagation();
+                      handleDrop(e, currentFolderId);
+                    }}
+                    className="bg-white rounded-lg shadow-lg p-4 hover:shadow-xl transition-shadow cursor-move text-center"
+                  >
+                    <div className="flex flex-col items-center">
+                      <div className="w-20 h-20 bg-blue-100 rounded mb-2 flex items-center justify-center">
+                        <svg className="w-12 h-12 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                      </div>
+                      <h3 className="text-sm font-semibold text-gray-900 truncate w-full mb-1">
+                        {session.title || 'Untitled Session'}
+                      </h3>
+                      <p className="text-xs text-gray-500 mb-2">{session.page_count || 0} pages</p>
+                      <div className="flex gap-1">
+                        <button
+                          onClick={() => handleViewSession(session.id)}
+                          className="px-2 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700"
+                        >
+                          View
+                        </button>
+                        <button
+                          onClick={() => handleDeleteSession(session.id)}
+                          className="px-2 py-1 text-xs bg-red-600 text-white rounded hover:bg-red-700"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Edit Folder Modal */}
+        {editingFolder && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-white rounded-lg p-6 max-w-md w-full">
+              <h2 className="text-xl font-semibold mb-4">Edit Folder</h2>
+              <input
+                type="text"
+                value={editingFolder.name}
+                onChange={(e) => setEditingFolder({ ...editingFolder, name: e.target.value })}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg mb-4"
+                autoFocus
+              />
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Folder Icon</label>
+                {editingFolder.iconImageUrl && (
+                  <img
+                    src={editingFolder.iconImageUrl}
+                    alt={editingFolder.name}
+                    className="w-20 h-20 object-cover rounded mb-2"
+                  />
+                )}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      handleFolderImageUpload(editingFolder.id, file);
+                    }
+                  }}
+                />
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
+                >
+                  {editingFolder.iconImageUrl ? 'Change Image' : 'Upload Image'}
+                </button>
+              </div>
+              <div className="flex gap-2 justify-end">
+                <button
+                  onClick={() => setEditingFolder(null)}
+                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => handleUpdateFolder(editingFolder, { name: editingFolder.name })}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Drop Zone for Root */}
+        {draggedItem && (
+          <div
+            className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-blue-600 text-white px-6 py-3 rounded-lg shadow-lg z-40"
+            onDragOver={handleDragOver}
+            onDrop={(e) => handleDrop(e, undefined)}
+          >
+            Drop here to move to root folder
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

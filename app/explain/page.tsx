@@ -1,0 +1,937 @@
+'use client';
+
+import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import VoiceControls from '@/components/VoiceControls';
+import ExplanationViewer from '@/components/ExplanationViewer';
+import AnimatedDrawing, { DrawingCue } from '@/components/AnimatedDrawing';
+import RoughJSRenderer from '@/components/RoughJSRenderer';
+import SmoothTextReveal from '@/components/SmoothTextReveal';
+import { RoughJSOutput } from '@/services/claudeService';
+import { WebSocketClient } from '@/lib/websocket-client';
+import { getCurrentUser, User } from '@/lib/auth';
+import { createHistorySession, saveHistoryPage } from '@/lib/history';
+import { getUserPreferences, UserPreferences } from '@/lib/preferences';
+
+interface NotebookPage {
+  id: string;
+  explanation: string;
+  latex?: string | string[];
+  step?: number;
+  roughJSData?: RoughJSOutput;
+  drawingCues?: DrawingCue[];
+  question?: string; // The question that led to this page
+  timestamp: number;
+  audioDuration?: number; // Store audio duration for smooth reveal
+}
+
+export default function ExplainPage() {
+  const router = useRouter();
+  const [isConnected, setIsConnected] = useState(false);
+  const [pages, setPages] = useState<NotebookPage[]>([]);
+  const [currentPageIndex, setCurrentPageIndex] = useState<number>(-1);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [drawingCues, setDrawingCues] = useState<DrawingCue[]>([]);
+  const [audioTime, setAudioTime] = useState<number>(0);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0); // 0.5x to 2.0x
+  const [user, setUser] = useState<User | null>(null);
+  const userRef = useRef<User | null>(null); // Ref to track user for history saving
+  const [preferences, setPreferences] = useState<UserPreferences>({ audioEnabled: true });
+  const preferencesRef = useRef<UserPreferences>({ audioEnabled: true });
+  const [currentSessionId, setCurrentSessionId] = useState<number | null>(null);
+  const currentSessionIdRef = useRef<number | null>(null);
+  const currentExplanationRef = useRef<string>('');
+  const explanationContainerRef = useRef<HTMLDivElement>(null);
+  const wsClientRef = useRef<WebSocketClient | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioQueueRef = useRef<Array<{ chunk: ArrayBuffer; timestamp?: number }>>([]);
+  const isPlayingRef = useRef(false);
+  const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const audioElementRef = useRef<HTMLAudioElement | null>(null);
+  const audioStartTimeRef = useRef<number>(0);
+  const pendingQuestionRef = useRef<string | null>(null);
+  const wasPausedBeforeConfirmRef = useRef(false);
+  const isPausedRef = useRef(false);
+  const initialProblemRef = useRef<string | null>(null);
+
+  const currentPage = currentPageIndex >= 0 ? pages[currentPageIndex] : null;
+
+  // Check authentication on mount and listen for login events
+  useEffect(() => {
+    const refreshUser = async () => {
+      const currentUser = await getCurrentUser();
+      if (!currentUser) {
+        console.log('[Explain Page] User not authenticated, redirecting to login');
+        router.push('/login');
+      } else {
+        console.log('[Explain Page] User authenticated:', currentUser.email);
+        setUser(currentUser);
+        userRef.current = currentUser; // Update ref as well
+        
+        // Load preferences
+        const prefs = await getUserPreferences();
+        setPreferences(prefs);
+        preferencesRef.current = prefs;
+        console.log('[Explain Page] Preferences loaded:', prefs);
+      }
+    };
+
+    refreshUser();
+
+    // Listen for login events
+    const handleLogin = () => {
+      console.log('[Explain Page] Login event detected, refreshing user');
+      refreshUser();
+    };
+
+    // Listen for preferences updates
+    const handlePreferencesUpdate = (e: CustomEvent) => {
+      console.log('[Explain Page] Preferences updated:', e.detail);
+      setPreferences(e.detail);
+      preferencesRef.current = e.detail;
+    };
+
+    window.addEventListener('auth-login', handleLogin);
+    window.addEventListener('preferences-updated', handlePreferencesUpdate as EventListener);
+    
+    return () => {
+      window.removeEventListener('auth-login', handleLogin);
+      window.removeEventListener('preferences-updated', handlePreferencesUpdate as EventListener);
+    };
+  }, [router]);
+
+  // Update audio playback speed when it changes
+  useEffect(() => {
+    if (audioElementRef.current) {
+      audioElementRef.current.playbackRate = playbackSpeed;
+      console.log('Audio playback speed updated to:', playbackSpeed);
+    }
+    if (audioSourceRef.current) {
+      audioSourceRef.current.playbackRate.value = playbackSpeed;
+      console.log('Web Audio playback speed updated to:', playbackSpeed);
+    }
+  }, [playbackSpeed]);
+
+  useEffect(() => {
+    // Initialize WebSocket client
+    const client = new WebSocketClient();
+    wsClientRef.current = client;
+
+    client.connect();
+
+    client.on('connect', () => {
+      setIsConnected(true);
+      
+      // Check if there's an uploaded image from the upload page
+      const uploadedImageStr = sessionStorage.getItem('uploadedImage');
+      if (uploadedImageStr) {
+        try {
+          const uploadedImage = JSON.parse(uploadedImageStr);
+          // Store that this is an image upload (we'll capture the problem text when it arrives)
+          initialProblemRef.current = 'Image uploaded';
+          // Send image to WebSocket server
+          client.emit('image-upload', {
+            url: uploadedImage.url,
+            filename: uploadedImage.filename
+          });
+          // Clear from sessionStorage after sending
+          sessionStorage.removeItem('uploadedImage');
+        } catch (error) {
+          console.error('Error parsing uploaded image:', error);
+        }
+      }
+    });
+
+    client.on('disconnect', () => {
+      setIsConnected(false);
+    });
+
+    client.on('explanation', (data: { 
+      text: string; 
+      latex?: string; 
+      step?: number; 
+      isComplete?: boolean; 
+      drawingCues?: DrawingCue[];
+      roughJSData?: any;
+      audioDuration?: number;
+      problem?: string; // For image uploads, this contains the problem text
+    }) => {
+      console.log('Explanation received:', data);
+      console.log('Diagram data (roughJSData):', data.roughJSData ? {
+        hasData: true,
+        shapesCount: data.roughJSData.shapes?.length || 0,
+        canvasWidth: data.roughJSData.canvasWidth,
+        canvasHeight: data.roughJSData.canvasHeight
+      } : 'No diagram data');
+      
+      // If this is an image upload response, capture the problem text as initial problem
+      if (data.problem && !initialProblemRef.current) {
+        initialProblemRef.current = data.problem;
+        console.log('[History] Captured initial problem from image upload:', data.problem);
+      }
+      
+      // Reset audioTime when new explanation arrives to prevent text jumping
+      setAudioTime(0);
+      
+      // SmoothTextReveal component handles animation automatically
+      
+      // If we have a pending question, this is a new page
+      const isNewPage = pendingQuestionRef.current !== null;
+      const question = pendingQuestionRef.current;
+      pendingQuestionRef.current = null;
+
+      const newPage: NotebookPage = {
+        id: `page-${Date.now()}`,
+        explanation: data.text,
+        latex: data.latex,
+        step: data.step,
+        roughJSData: data.roughJSData,
+        drawingCues: data.drawingCues,
+        question: question || undefined,
+        timestamp: Date.now(),
+        audioDuration: data.audioDuration
+      };
+      
+      console.log('Created new page with diagram:', !!newPage.roughJSData);
+
+      // Calculate the new page index before updating state
+      const newPageIndex = pages.length;
+
+      // Add the new page to the pages array and update current page index
+      setPages(prevPages => {
+        const updatedPages = [...prevPages, newPage];
+        setCurrentPageIndex(updatedPages.length - 1);
+        return updatedPages;
+      });
+
+      // Save to history if user is logged in (do this outside state setter)
+      // Check both state and ref, and also check token directly as fallback
+      const currentUser = user || userRef.current;
+      const hasToken = typeof window !== 'undefined' && !!localStorage.getItem('auth_token');
+      
+      console.log('[History] Checking user state:', {
+        user: !!user,
+        userRef: !!userRef.current,
+        hasToken: hasToken,
+        currentUser: !!currentUser
+      });
+      
+      if (currentUser || hasToken) {
+        // If we have token but no user object, try to fetch user in background (don't block saving)
+        if (!currentUser && hasToken) {
+          console.log('[History] Token found but no user object, fetching user in background...');
+          getCurrentUser().then((fetchedUser) => {
+            if (fetchedUser) {
+              console.log('[History] User fetched successfully:', fetchedUser.email);
+              setUser(fetchedUser);
+              userRef.current = fetchedUser;
+            }
+          }).catch((error) => {
+            console.error('[History] Error fetching user:', error);
+          });
+          // Continue with saving even if we don't have user object - API will verify token
+        }
+        const pageData = {
+          explanation: newPage.explanation,
+          latex: newPage.latex,
+          step: newPage.step,
+          roughJSData: newPage.roughJSData,
+          drawingCues: newPage.drawingCues,
+          question: newPage.question,
+          audioDuration: newPage.audioDuration
+        };
+
+        // Create session on first page
+        if (newPageIndex === 0 && !currentSessionIdRef.current) {
+          console.log('[History] Creating new session for first page');
+          const initialProblem = initialProblemRef.current || question || undefined;
+          createHistorySession(question || undefined, undefined, initialProblem)
+            .then((sessionId) => {
+              if (sessionId) {
+                console.log('[History] Session created:', sessionId);
+                currentSessionIdRef.current = sessionId;
+                setCurrentSessionId(sessionId);
+                // Save the first page
+                saveHistoryPage(sessionId, 0, pageData)
+                  .then((success) => {
+                    if (success) {
+                      console.log('[History] First page saved successfully');
+                    } else {
+                      console.error('[History] Failed to save first page');
+                    }
+                  })
+                  .catch((error) => {
+                    console.error('[History] Error saving first page:', error);
+                  });
+              } else {
+                console.error('[History] Failed to create session');
+              }
+            })
+            .catch((error) => {
+              console.error('[History] Error creating session:', error);
+            });
+        } else if (currentSessionIdRef.current !== null) {
+          // Save subsequent pages
+          console.log('[History] Saving page', newPageIndex, 'to session', currentSessionIdRef.current);
+          saveHistoryPage(currentSessionIdRef.current, newPageIndex, pageData)
+            .then((success) => {
+              if (success) {
+                console.log('[History] Page', newPageIndex, 'saved successfully');
+              } else {
+                console.error('[History] Failed to save page', newPageIndex);
+              }
+            })
+            .catch((error) => {
+              console.error('[History] Error saving page', newPageIndex, ':', error);
+            });
+        } else {
+          console.warn('[History] Cannot save page', newPageIndex, '- no session ID available');
+        }
+      } else {
+        console.log('[History] User not logged in, skipping history save');
+        console.log('[History] Debug info:', {
+          user: !!user,
+          userRef: !!userRef.current,
+          hasToken: !!hasToken,
+          token: hasToken ? 'present' : 'missing'
+        });
+      }
+      
+      // Update the current explanation ref for audio sync
+      currentExplanationRef.current = data.text;
+      
+      // Update drawing cues for the new page
+      if (data.drawingCues) {
+        setDrawingCues(data.drawingCues);
+      }
+
+      // SmoothTextReveal component will handle the animation automatically
+      console.log('Explanation received, audioDuration:', data.audioDuration, 'text length:', data.text.length);
+    });
+    
+    client.on('warning', (data: { message: string; details?: string }) => {
+      console.warn('Warning:', data.message, data.details);
+      // You could show a toast notification here
+    });
+
+    client.on('audio-output', (data: { chunk: ArrayBuffer; timestamp?: number; index?: number } | ArrayBuffer) => {
+      try {
+        let chunk: ArrayBuffer;
+        let timestamp: number | undefined;
+        
+        if (data instanceof ArrayBuffer) {
+          chunk = data;
+        } else if (data && typeof data === 'object' && 'chunk' in data) {
+          chunk = data.chunk;
+          timestamp = data.timestamp;
+        } else {
+          console.error('Invalid audio data format received:', typeof data, data);
+          return;
+        }
+        
+        if (!chunk || chunk.byteLength === 0) {
+          console.warn('Received empty audio chunk, skipping');
+          return;
+        }
+        
+        console.log('Audio chunk received:', chunk.byteLength, 'bytes', timestamp ? `at ${timestamp}s` : '');
+        audioQueueRef.current.push({ chunk, timestamp });
+        console.log('Audio queue now has', audioQueueRef.current.length, 'chunks, isPlaying:', isPlayingRef.current);
+        
+        // Start processing if not already playing
+        if (!isPlayingRef.current) {
+          console.log('Starting audio playback, queue length:', audioQueueRef.current.length);
+          // Use setTimeout to ensure processAudioQueue is defined
+          setTimeout(() => {
+            processAudioQueue().catch(err => {
+              console.error('Error in processAudioQueue:', err);
+              setIsPlaying(false);
+              isPlayingRef.current = false;
+            });
+          }, 0);
+        }
+      } catch (error) {
+        console.error('Error processing audio-output event:', error);
+      }
+    });
+
+    client.on('interrupt', (data: { reason: string }) => {
+      console.log('Interrupted:', data.reason);
+      if (audioSourceRef.current) {
+        try {
+          audioSourceRef.current.stop();
+        } catch (e) {
+          // Source may already be stopped
+        }
+        audioSourceRef.current = null;
+      }
+      audioQueueRef.current = [];
+      isPlayingRef.current = false;
+      setIsPlaying(false);
+    });
+
+    client.on('error', (error: { message: string; details?: string }) => {
+      console.error('WebSocket error:', error);
+      const errorMsg = error.details 
+        ? `${error.message}\n\nDetails: ${error.details}`
+        : error.message;
+      alert(`Error: ${errorMsg}`);
+    });
+
+    // Define processAudioQueue inside useEffect to have access to current scope
+    const processAudioQueue = async () => {
+      if (isPlayingRef.current) {
+        console.log('Audio already playing, skipping');
+        return;
+      }
+      
+      if (audioQueueRef.current.length === 0) {
+        console.log('Audio queue is empty');
+        return;
+      }
+      
+      console.log('Processing audio queue, chunks:', audioQueueRef.current.length);
+
+      try {
+        if (!audioContextRef.current) {
+          audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+        }
+
+        const audioContext = audioContextRef.current;
+        
+        if (audioContext.state === 'suspended') {
+          await audioContext.resume();
+        }
+
+        isPlayingRef.current = true;
+        setIsPlaying(true);
+
+        const chunkData = audioQueueRef.current.splice(0);
+        console.log('Extracting chunks from queue, items:', chunkData.length);
+        
+        const chunks: ArrayBuffer[] = chunkData.map((c, index) => {
+          if (c instanceof ArrayBuffer) {
+            return c;
+          }
+          if (c && typeof c === 'object' && 'chunk' in c) {
+            const chunk = (c as any).chunk;
+            if (chunk instanceof ArrayBuffer) {
+              return chunk;
+            }
+            console.warn(`Chunk ${index} has invalid format:`, typeof chunk);
+          }
+          console.warn(`Chunk ${index} has unexpected format:`, typeof c, c);
+          return null as any;
+        }).filter(c => c !== null && c !== undefined);
+        
+        if (chunks.length === 0) {
+          console.error('No valid audio chunks found in queue');
+          throw new Error('No valid audio chunks to play');
+        }
+        
+        console.log('Valid chunks extracted:', chunks.length, 'total bytes:', chunks.reduce((sum, c) => sum + c.byteLength, 0));
+        
+        const audioTypes = ['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/wav', 'audio/webm', 'audio/ogg'];
+        let blob: Blob | null = null;
+        let audioElement: HTMLAudioElement | null = null;
+        
+        for (const audioType of audioTypes) {
+          try {
+            blob = new Blob(chunks, { type: audioType });
+            const audioUrl = URL.createObjectURL(blob);
+            audioElement = new Audio(audioUrl);
+            
+            if (!audioStartTimeRef.current) {
+              audioStartTimeRef.current = Date.now();
+            }
+            
+            // Store audio element reference for pause/resume
+            audioElementRef.current = audioElement;
+            
+            // Set playback speed
+            audioElement.playbackRate = playbackSpeed;
+            
+            console.log('Audio element created, will sync text with audio playback, speed:', playbackSpeed);
+            
+            audioElement.addEventListener('timeupdate', () => {
+              // Only update if audio is playing and not paused
+              if (audioElement && !audioElement.paused && !isPausedRef.current && audioElement.duration > 0) {
+                const currentTime = audioElement.currentTime;
+                setAudioTime(currentTime);
+                
+                // Audio sync is now handled by SmoothTextReveal component
+                // We just track the audio time for other components that need it
+              }
+            });
+            
+            // Audio play event - SmoothTextReveal handles the reveal
+            audioElement.addEventListener('play', () => {
+              console.log('Audio started playing');
+            });
+            
+            audioElement.onended = () => {
+              URL.revokeObjectURL(audioUrl);
+              isPlayingRef.current = false;
+              setIsPlaying(false);
+              audioElementRef.current = null;
+              audioElement = null;
+              audioStartTimeRef.current = 0;
+              setAudioTime(0);
+              
+              if (audioQueueRef.current.length > 0) {
+                setTimeout(() => processAudioQueue(), 100);
+              }
+            };
+            
+            audioElement.onerror = (e) => {
+              console.error('Audio playback error:', e);
+              console.error('Audio element error details:', {
+                error: audioElement.error,
+                code: audioElement.error?.code,
+                message: audioElement.error?.message,
+                networkState: audioElement.networkState,
+                readyState: audioElement.readyState
+              });
+              isPlayingRef.current = false;
+              setIsPlaying(false);
+              audioElementRef.current = null;
+              
+              // Try to continue with next audio type
+              if (audioTypes.indexOf(audioType) < audioTypes.length - 1) {
+                console.log('Trying next audio format...');
+              }
+            };
+            
+            await audioElement.play();
+            break;
+          } catch (err) {
+            console.error('Error trying audio type', audioType, err);
+            if (audioElement) {
+              audioElement = null;
+            }
+            continue;
+          }
+        }
+        
+        if (!audioElement && blob) {
+          try {
+            const arrayBuffer = await blob.arrayBuffer();
+            const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+            const source = audioContext.createBufferSource();
+            audioSourceRef.current = source;
+            
+            source.buffer = audioBuffer;
+            source.connect(audioContext.destination);
+            
+            // Set playback speed for Web Audio API
+            source.playbackRate.value = playbackSpeed;
+
+            source.onended = () => {
+              isPlayingRef.current = false;
+              setIsPlaying(false);
+              audioSourceRef.current = null;
+              
+              if (audioQueueRef.current.length > 0) {
+                setTimeout(() => processAudioQueue(), 100);
+              }
+            };
+
+            source.start(0);
+          } catch (decodeError) {
+            console.error('Web Audio API decode error:', decodeError);
+            isPlayingRef.current = false;
+            setIsPlaying(false);
+          }
+        }
+      } catch (error) {
+        console.error('Error playing audio:', error);
+        isPlayingRef.current = false;
+        setIsPlaying(false);
+      }
+    };
+
+    return () => {
+      client.disconnect();
+    };
+  }, []); // Remove currentPageIndex dependency to prevent re-initialization
+
+
+  const handleAudioInput = async (audioData: ArrayBuffer) => {
+    if (wsClientRef.current?.isConnected()) {
+      wsClientRef.current.emit('audio-input', audioData);
+    }
+  };
+
+  const handleListeningChange = (isListening: boolean) => {
+    if (wsClientRef.current?.isConnected()) {
+      wsClientRef.current.emit('listening-state', { isListening });
+    }
+  };
+
+  // Handle pause/resume
+  const handlePauseToggle = () => {
+    const newPausedState = !isPaused;
+    setIsPaused(newPausedState);
+    isPausedRef.current = newPausedState; // Update ref for interval check
+    
+    if (newPausedState) {
+      // Pausing: stop audio and text reveal
+      console.log('Pausing audio and text reveal');
+      
+      // Pause audio if playing
+      if (audioElementRef.current && !audioElementRef.current.paused) {
+        audioElementRef.current.pause();
+        wasPausedBeforeConfirmRef.current = true;
+      }
+      
+      // Text reveal will stop automatically because isPausedRef check in interval
+    } else {
+      // Resuming: resume audio and text reveal
+      console.log('Resuming audio and text reveal');
+      
+      // Resume audio if it was paused
+      if (audioElementRef.current && audioElementRef.current.paused && wasPausedBeforeConfirmRef.current) {
+        audioElementRef.current.play().catch(err => {
+          console.error('Error resuming audio:', err);
+        });
+      }
+      
+      wasPausedBeforeConfirmRef.current = false;
+    }
+  };
+
+  const handleResumeWithoutSubmit = () => {
+    // Resume without submitting clarification
+    setIsPaused(false);
+    isPausedRef.current = false; // Update ref for interval check
+    wasPausedBeforeConfirmRef.current = false;
+    
+    // Resume audio if it was paused
+    if (audioElementRef.current && audioElementRef.current.paused) {
+      audioElementRef.current.play().catch(err => {
+        console.error('Error resuming audio:', err);
+      });
+    }
+  };
+
+  const handleAnnotation = (regions: Array<{ path: Array<{ x: number; y: number }>, imageData: string }>) => {
+    if (wsClientRef.current?.isConnected()) {
+      console.log('Sending annotation regions:', regions.length);
+      
+      // Store the question for the new page (we'll extract it from the current explanation context)
+      const questionText = currentPage?.explanation 
+        ? `Clarification request about: ${currentPage.explanation.substring(0, 100)}...`
+        : 'Clarification request';
+      pendingQuestionRef.current = questionText;
+      
+      // Resume after submitting
+      setIsPaused(false);
+      isPausedRef.current = false; // Update ref for interval check
+      wasPausedBeforeConfirmRef.current = false;
+      
+      wsClientRef.current.emit('annotation', {
+        regions: regions,
+        explanation: currentPage?.explanation || ''
+      });
+    }
+  };
+
+  const handleTextInput = (text: string) => {
+    if (!text || !text.trim()) {
+      console.warn('Empty text input, ignoring');
+      return;
+    }
+    
+    if (!wsClientRef.current) {
+      console.error('WebSocket client not initialized');
+      alert('Not connected to server. Please wait for connection.');
+      return;
+    }
+    
+    if (!wsClientRef.current.isConnected()) {
+      console.error('WebSocket not connected');
+      alert('Not connected to server. Please wait for connection.');
+      return;
+    }
+    
+    console.log('Sending text input:', text);
+    // Mark this as a new page question
+    const trimmedText = text.trim();
+    pendingQuestionRef.current = trimmedText;
+    // If this is the first question (no pages yet), store it as initial problem
+    if (pages.length === 0 && !initialProblemRef.current) {
+      initialProblemRef.current = trimmedText;
+      console.log('[History] Captured initial problem from text input:', trimmedText);
+    }
+    wsClientRef.current.emit('text-input', trimmedText);
+  };
+
+  const goToPage = (index: number) => {
+    if (index >= 0 && index < pages.length) {
+      setCurrentPageIndex(index);
+      const page = pages[index];
+      
+      // Update drawing cues for this page
+      if (page.drawingCues) {
+        setDrawingCues(page.drawingCues);
+      } else {
+        setDrawingCues([]);
+      }
+      
+      // Update current explanation ref for audio sync
+      currentExplanationRef.current = page.explanation;
+      
+      // SmoothTextReveal will handle the reveal animation automatically
+    }
+  };
+
+  const goToPreviousPage = () => {
+    if (currentPageIndex > 0) {
+      goToPage(currentPageIndex - 1);
+    }
+  };
+
+  const goToNextPage = () => {
+    if (currentPageIndex < pages.length - 1) {
+      goToPage(currentPageIndex + 1);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4 md:p-8">
+      <div className="max-w-6xl mx-auto">
+        <header className="mb-8 flex items-center justify-between">
+          <div>
+            <h1 className="text-4xl font-bold text-gray-800 mb-2">AI Supertutor</h1>
+            <p className="text-gray-600">Interactive notebook with live drawing</p>
+          </div>
+          <button
+            onClick={() => router.push('/upload')}
+            className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+          >
+            Upload New Image
+          </button>
+        </header>
+
+        {/* Notebook Navigation */}
+        {pages.length > 0 && (
+          <div className="mb-6 bg-white rounded-lg shadow-lg p-4 flex items-center justify-between">
+            <button
+              onClick={goToPreviousPage}
+              disabled={currentPageIndex === 0}
+              className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              Previous
+            </button>
+            
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-gray-600">
+                Page {currentPageIndex + 1} of {pages.length}
+              </span>
+              <div className="flex gap-1">
+                {pages.map((_, index) => (
+                  <button
+                    key={pages[index].id}
+                    onClick={() => goToPage(index)}
+                    className={`w-2 h-2 rounded-full transition-colors ${
+                      index === currentPageIndex 
+                        ? 'bg-blue-500 w-8' 
+                        : 'bg-gray-300 hover:bg-gray-400'
+                    }`}
+                    title={`Go to page ${index + 1}`}
+                  />
+                ))}
+              </div>
+              
+              {/* Playback Speed Control */}
+              <div className="flex items-center gap-2 ml-4 pl-4 border-l border-gray-300">
+                <label className="text-sm text-gray-600 whitespace-nowrap">
+                  Speed:
+                </label>
+                <div className="flex items-center gap-2 min-w-[120px]">
+                  <input
+                    type="range"
+                    min="0.5"
+                    max="2.0"
+                    step="0.1"
+                    value={playbackSpeed}
+                    onChange={(e) => setPlaybackSpeed(parseFloat(e.target.value))}
+                    className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-500"
+                  />
+                  <span className="text-sm font-medium text-gray-700 min-w-[3rem] text-right">
+                    {playbackSpeed.toFixed(1)}x
+                  </span>
+                </div>
+              </div>
+            </div>
+            
+            <button
+              onClick={goToNextPage}
+              disabled={currentPageIndex === pages.length - 1}
+              className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            >
+              Next
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Main Content Area */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Explanation Viewer */}
+            <div className="bg-white rounded-lg shadow-lg p-6 min-h-[500px]">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-xl font-semibold">
+                  {currentPage?.question ? `Q: ${currentPage.question}` : 'Explanation'}
+                </h2>
+                {currentPage && (
+                  <span className="text-sm text-gray-500">
+                    Page {currentPageIndex + 1}
+                  </span>
+                )}
+              </div>
+              
+              {currentPage ? (
+                <div ref={explanationContainerRef} className="relative">
+                  <ExplanationViewer
+                    explanation={currentPage.explanation}
+                    latex={currentPage.latex}
+                    step={currentPage.step}
+                    onAnnotation={handleAnnotation}
+                    isPaused={isPaused}
+                    onPauseToggle={handlePauseToggle}
+                    onResumeWithoutSubmit={handleResumeWithoutSubmit}
+                    audioDuration={currentPage.audioDuration}
+                    audioTime={audioTime}
+                    speedMultiplier={playbackSpeed}
+                  />
+                  {currentPage.drawingCues && currentPage.drawingCues.length > 0 && explanationContainerRef.current && (
+                    <AnimatedDrawing
+                      cues={currentPage.drawingCues}
+                      containerRef={explanationContainerRef}
+                      isPlaying={isPlaying}
+                      currentTime={audioTime}
+                    />
+                  )}
+                  {currentPage.roughJSData && currentPage.roughJSData.shapes && currentPage.roughJSData.shapes.length > 0 && (
+                    <div className="mt-6">
+                      <h3 className="text-lg font-semibold mb-3">Diagram</h3>
+                      <RoughJSRenderer data={currentPage.roughJSData} />
+                    </div>
+                  )}
+                  {currentPage.roughJSData && (!currentPage.roughJSData.shapes || currentPage.roughJSData.shapes.length === 0) && (
+                    <div className="mt-6 text-yellow-600 text-sm">
+                      Diagram data received but no shapes to render. Check console for details.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="text-center text-gray-500 py-12">
+                  <p>Ask a question or upload an image to get started</p>
+                  <button
+                    onClick={() => router.push('/upload')}
+                    className="mt-4 px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+                  >
+                    Upload Image
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Sidebar */}
+          <div className="space-y-6">
+            {/* Voice Controls */}
+            <div className="bg-white rounded-lg shadow-lg p-6">
+              <h2 className="text-xl font-semibold mb-4">Voice Interaction</h2>
+              <VoiceControls
+                onAudioInput={handleAudioInput}
+                onListeningChange={handleListeningChange}
+                isConnected={isConnected}
+              />
+            </div>
+
+            {/* Text Input Fallback */}
+            <div className="bg-white rounded-lg shadow-lg p-6">
+              <h2 className="text-xl font-semibold mb-4">Or Type Your Question</h2>
+              {!isConnected && (
+                <div className="mb-3 p-2 bg-yellow-50 border border-yellow-200 rounded text-sm text-yellow-800">
+                  ⚠️ Waiting for connection...
+                </div>
+              )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = e.currentTarget;
+                  const input = form.querySelector('input') as HTMLInputElement;
+                  const text = input?.value?.trim();
+                  
+                  if (text) {
+                    console.log('Form submitted with text:', text);
+                    handleTextInput(text);
+                    input.value = '';
+                  } else {
+                    console.warn('Form submitted with empty text');
+                  }
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  placeholder={isConnected ? "Ask a question..." : "Connecting..."}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-black disabled:bg-gray-100 disabled:cursor-not-allowed"
+                  disabled={!isConnected}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={!isConnected}
+                  className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+                >
+                  Send
+                </button>
+              </form>
+            </div>
+
+            {/* Status */}
+            <div className="bg-white rounded-lg shadow-lg p-6">
+              <h2 className="text-xl font-semibold mb-4">Status</h2>
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600">Connection:</span>
+                  <span className={isConnected ? 'text-green-600' : 'text-red-600'}>
+                    {isConnected ? 'Connected' : 'Disconnected'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600">Audio:</span>
+                  <span className={isPlaying ? 'text-blue-600' : 'text-gray-400'}>
+                    {isPlaying ? 'Playing' : 'Idle'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600">Pages:</span>
+                  <span className="text-gray-800 font-semibold">
+                    {pages.length}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}

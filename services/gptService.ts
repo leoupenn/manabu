@@ -1,0 +1,333 @@
+import OpenAI from 'openai';
+import axios from 'axios';
+
+export interface GPTResponse {
+  text: string;
+  needsDiagram?: boolean;
+  diagramRequest?: string;
+}
+
+export interface ImageAnalysisResponse {
+  problem: string;
+  solution: string;
+  latex?: string;
+  isGeometric?: boolean;
+  diagramDescription?: string;
+}
+
+class GPTService {
+  private client: OpenAI | null = null;
+  private apiKey: string;
+
+  constructor() {
+    this.apiKey = process.env.OPENAI_API_KEY || '';
+    console.log('GPTService initialized. API key present:', !!this.apiKey, 'Length:', this.apiKey.length);
+    
+    if (this.apiKey) {
+      // Validate API key format
+      if (!this.apiKey.startsWith('sk-')) {
+        console.warn('WARNING: OPENAI_API_KEY does not start with "sk-". This may be invalid.');
+      }
+      
+      this.client = new OpenAI({
+        apiKey: this.apiKey
+      });
+      console.log('OpenAI client initialized successfully');
+    } else {
+      console.warn('OPENAI_API_KEY not set - GPT-4o will not be available');
+      console.warn('Please set OPENAI_API_KEY in your .env file');
+    }
+  }
+
+  async getConversationalResponse(
+    conversationHistory: any[],
+    currentExplanation?: string
+  ): Promise<GPTResponse> {
+    if (!this.client) {
+      throw new Error('OpenAI client not initialized. Please set OPENAI_API_KEY.');
+    }
+
+    // Build conversation messages
+    const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+      {
+        role: 'system',
+        content: `You are a friendly, helpful AI tutor. Keep responses concise and conversational. 
+If the user asks for a diagram, drawing, or visual explanation, respond with "[DIAGRAM_REQUEST: description]" 
+where description is what should be drawn. Otherwise, provide helpful, direct explanations without boilerplate.`
+      }
+    ];
+
+    // Add conversation history (with validation)
+    conversationHistory.forEach(msg => {
+      if (!msg || typeof msg !== 'object') return;
+      
+      if (msg.type === 'question' && msg.content) {
+        messages.push({
+          role: 'user',
+          content: String(msg.content)
+        });
+      } else if (msg.type === 'explanation' && msg.content) {
+        messages.push({
+          role: 'assistant',
+          content: String(msg.content)
+        });
+      } else if (msg.type === 'clarification' && msg.content) {
+        messages.push({
+          role: 'assistant',
+          content: String(msg.content)
+        });
+      }
+    });
+
+    try {
+      console.log('[GPTService] Making API call with', messages.length, 'messages');
+      const completion = await this.client.chat.completions.create({
+        model: 'gpt-4o',
+        messages: messages,
+        temperature: 0.7,
+        max_tokens: 500
+      });
+
+      console.log('[GPTService] API response received, choices:', completion.choices?.length || 0);
+      const responseText = completion.choices[0]?.message?.content || '';
+      console.log('[GPTService] Response text length:', responseText.length);
+      
+      // Validate response
+      if (!responseText || !responseText.trim()) {
+        console.warn('[GPTService] Empty response from GPT, using fallback');
+        throw new Error('Empty response from GPT-4o API');
+      }
+      
+      // Check for diagram request
+      const diagramMatch = responseText.match(/\[DIAGRAM_REQUEST:\s*(.+?)\]/);
+      if (diagramMatch) {
+        const textWithoutDiagram = responseText.replace(/\[DIAGRAM_REQUEST:.+?\]/g, '').trim();
+        // Ensure we still have text after removing diagram request
+        if (!textWithoutDiagram) {
+          console.warn('[GPTService] Text became empty after removing diagram request');
+          throw new Error('Empty response after processing diagram request');
+        }
+        return {
+          text: textWithoutDiagram,
+          needsDiagram: true,
+          diagramRequest: diagramMatch[1].trim()
+        };
+      }
+
+      return {
+        text: responseText.trim(),
+        needsDiagram: false
+      };
+    } catch (error) {
+      console.error('GPT-4o API error:', error);
+      throw error;
+    }
+  }
+
+  async analyzeImageWithVision(imageUrl: string): Promise<ImageAnalysisResponse> {
+    if (!this.client) {
+      throw new Error('OpenAI client not initialized. Please set OPENAI_API_KEY in your .env file.');
+    }
+    
+    if (!this.apiKey || this.apiKey.trim() === '') {
+      throw new Error('OPENAI_API_KEY is empty. Please set a valid OpenAI API key in your .env file.');
+    }
+
+    // Convert relative URL to absolute URL if needed
+    let absoluteImageUrl = imageUrl;
+    if (imageUrl.startsWith('/')) {
+      const baseUrl = process.env.NEXT_PUBLIC_ORIGIN || 'http://localhost:3001';
+      absoluteImageUrl = `${baseUrl}${imageUrl}`;
+    }
+
+    console.log('Fetching image from:', absoluteImageUrl);
+
+    // Fetch image as base64 for OpenAI Vision API
+    let imageBase64: string;
+    let imageMimeType = 'image/jpeg'; // Default
+    
+    try {
+      const imageResponse = await axios.get(absoluteImageUrl, {
+        responseType: 'arraybuffer',
+        timeout: 30000, // 30 second timeout
+        validateStatus: (status) => status === 200
+      });
+      
+      // Try to detect image type from content-type header
+      const contentType = imageResponse.headers['content-type'];
+      if (contentType && contentType.startsWith('image/')) {
+        imageMimeType = contentType;
+      } else {
+        // Try to detect from file extension
+        if (absoluteImageUrl.endsWith('.png')) imageMimeType = 'image/png';
+        else if (absoluteImageUrl.endsWith('.gif')) imageMimeType = 'image/gif';
+        else if (absoluteImageUrl.endsWith('.webp')) imageMimeType = 'image/webp';
+      }
+      
+      const imageBuffer = Buffer.from(imageResponse.data);
+      imageBase64 = imageBuffer.toString('base64');
+      
+      console.log('Image fetched successfully, size:', imageBuffer.length, 'bytes, type:', imageMimeType);
+    } catch (error: any) {
+      console.error('Failed to fetch image:', error);
+      if (error.response) {
+        console.error('Response status:', error.response.status);
+        console.error('Response data:', error.response.data);
+      }
+      throw new Error(`Failed to load image for analysis: ${error.message || 'Unknown error'}`);
+    }
+
+    try {
+      const completion = await this.client.chat.completions.create({
+        model: 'gpt-4o',
+        messages: [
+          {
+            role: 'system',
+            content: `You are a helpful AI tutor. Analyze the uploaded image and:
+1. Identify what problem or question is shown
+2. Determine if this is a GEOMETRIC problem (involves shapes, angles, triangles, circles, coordinate geometry, etc.)
+3. Provide a clear, step-by-step explanation of how to solve it
+4. Extract any mathematical expressions and format them as LaTeX (use $ delimiters for inline, $$ for display)
+5. Be direct and concise - no boilerplate language
+
+Format your response as:
+PROBLEM: [description of what's in the image]
+IS_GEOMETRIC: [yes or no]
+SOLUTION: [step-by-step solution with LaTeX expressions using $ delimiters]
+
+If IS_GEOMETRIC is yes, also include:
+DIAGRAM_DESCRIPTION: [detailed description of what diagram should be drawn to help visualize this problem]`
+          },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: 'Please analyze this image and explain the problem shown.'
+              },
+              {
+                type: 'image_url',
+                image_url: {
+                  url: `data:${imageMimeType};base64,${imageBase64}`
+                }
+              }
+            ]
+          }
+        ],
+        max_tokens: 1000
+      });
+
+      const responseText = completion.choices[0]?.message?.content || '';
+      
+      console.log('[GPT Vision] Full response text:', responseText.substring(0, 500));
+      
+      // Parse the response - be more flexible with order
+      const problemMatch = responseText.match(/PROBLEM:\s*(.+?)(?=IS_GEOMETRIC:|DIAGRAM_DESCRIPTION:|SOLUTION:|$)/is);
+      const isGeometricMatch = responseText.match(/IS_GEOMETRIC:\s*(yes|no)/i);
+      
+      // Try to find DIAGRAM_DESCRIPTION anywhere in the response
+      const diagramMatch = responseText.match(/DIAGRAM_DESCRIPTION:\s*([\s\S]+?)(?=\n\s*(?:SOLUTION:|PROBLEM:|IS_GEOMETRIC:)|$)/i);
+      const solutionMatch = responseText.match(/SOLUTION:\s*([\s\S]+?)(?=\n\s*(?:DIAGRAM_DESCRIPTION:|PROBLEM:|IS_GEOMETRIC:)|$)/is);
+      
+      const problem = problemMatch ? problemMatch[1].trim() : 'Image uploaded.';
+      let solution = solutionMatch ? solutionMatch[1].trim() : responseText;
+      const isGeometric = isGeometricMatch ? isGeometricMatch[1].toLowerCase() === 'yes' : false;
+      let diagramDescription = diagramMatch ? diagramMatch[1].trim() : undefined;
+      
+      // Remove DIAGRAM_DESCRIPTION from solution if it appears there
+      if (diagramDescription && solution.includes('DIAGRAM_DESCRIPTION:')) {
+        // Remove the DIAGRAM_DESCRIPTION section from solution
+        solution = solution.replace(/DIAGRAM_DESCRIPTION:\s*[\s\S]+?(?=\n\s*(?:SOLUTION:|PROBLEM:|IS_GEOMETRIC:)|$)/gi, '').trim();
+      }
+      
+      // Also check if diagram description is in the solution text itself (without the label)
+      if (!diagramDescription && isGeometric) {
+        // Try to extract from solution if format is different
+        const embeddedDiagramMatch = solution.match(/Draw[^.]*(?:lines?|angles?|diagram)[^.]*\./i);
+        if (embeddedDiagramMatch) {
+          diagramDescription = embeddedDiagramMatch[0];
+          console.log('[GPT Vision] Extracted diagram description from solution text');
+        }
+      }
+      
+      console.log('[GPT Vision] Extracted - isGeometric:', isGeometric, 'diagramDescription:', diagramDescription?.substring(0, 100));
+
+      // Extract LaTeX expressions (both inline $...$ and display $$...$$)
+      // Keep LaTeX in the solution text with delimiters for rendering
+      // Also extract for separate latex prop
+      const latexPattern = /\$\$([^$]+)\$\$|\$([^$\n]+)\$/g;
+      const latexMatches: string[] = [];
+      let match;
+      while ((match = latexPattern.exec(solution)) !== null) {
+        const latexContent = match[1] || match[2]; // match[1] for $$, match[2] for $
+        if (latexContent) {
+          latexMatches.push(latexContent);
+        }
+      }
+      const latex = latexMatches.length > 0 ? latexMatches : undefined;
+      
+      // Ensure LaTeX delimiters are preserved in solution text
+      // The solution should already have them, but verify
+
+      return {
+        problem,
+        solution,
+        latex,
+        isGeometric,
+        diagramDescription
+      };
+    } catch (error: any) {
+      console.error('GPT-4o Vision API error:', error);
+      console.error('Error details:', {
+        status: error?.status || error?.response?.status,
+        statusText: error?.statusText || error?.response?.statusText,
+        message: error?.message,
+        responseData: error?.response?.data
+      });
+      
+      // Handle axios errors (axios wraps errors in error.response)
+      if (error?.response) {
+        const status = error.response.status;
+        const statusText = error.response.statusText;
+        const errorData = error.response.data;
+        
+        if (status === 401) {
+          const errorMessage = errorData?.error?.message || errorData?.message || 'Unauthorized';
+          throw new Error(`OpenAI API key is invalid or expired (401). Please check your OPENAI_API_KEY in the .env file. Details: ${errorMessage}`);
+        } else if (status === 429) {
+          throw new Error('OpenAI API rate limit exceeded. Please try again later.');
+        } else if (status === 400) {
+          throw new Error(`Invalid request to OpenAI API (400): ${errorData?.error?.message || errorData?.message || 'Bad request'}`);
+        } else {
+          throw new Error(`OpenAI API error (${status} ${statusText}): ${errorData?.error?.message || errorData?.message || 'Unknown error'}`);
+        }
+      }
+      
+      // Handle non-axios errors or errors from OpenAI SDK
+      if (error?.status === 401 || error?.code === 401) {
+        throw new Error('OpenAI API key is invalid or expired. Please check your OPENAI_API_KEY in the .env file.');
+      } else if (error?.message) {
+        // Check if the message contains 401 in any form
+        const errorMsg = error.message.toLowerCase();
+        if (errorMsg.includes('401') || 
+            errorMsg.includes('unauthorized') || 
+            errorMsg.includes('invalid api key') ||
+            errorMsg.includes('api key') && (errorMsg.includes('invalid') || errorMsg.includes('expired'))) {
+          throw new Error('OpenAI API key is invalid or expired. Please check your OPENAI_API_KEY in the .env file and restart the server.');
+        }
+        throw new Error(`OpenAI API error: ${error.message}`);
+      }
+      
+      // If we can't parse the error, check if it's a string containing 401
+      const errorString = String(error);
+      if (errorString.includes('401') || errorString.includes('Unauthorized')) {
+        throw new Error('OpenAI API key is invalid or expired. Please check your OPENAI_API_KEY in the .env file and restart the server.');
+      }
+      
+      throw error;
+    }
+  }
+}
+
+export const gptService = new GPTService();
+

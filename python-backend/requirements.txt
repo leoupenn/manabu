@@ -1,0 +1,13 @@
+fastapi>=0.104.1
+uvicorn[standard]>=0.24.0
+pydantic>=2.5.0
+# manim==0.19.1  # Commented out - requires additional setup (see below)
+numpy>=1.24.3
+scipy>=1.11.4
+sympy>=1.12
+
+# Note: Manim installation requires:
+# 1. System dependencies: brew install cairo pkg-config
+# 2. May need Rust compiler for some dependencies
+# 3. Install separately: pip3 install manim
+
