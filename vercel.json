@@ -2,12 +2,6 @@
   "buildCommand": "npm run build",
   "outputDirectory": ".next",
   "framework": "nextjs",
-  "installCommand": "npm install",
-  "rewrites": [
-    {
-      "source": "/((?!api).*)",
-      "destination": "/"
-    }
-  ]
+  "installCommand": "npm install"
 }
 
