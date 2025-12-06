@@ -3,7 +3,33 @@
 import { RoughJSOutput } from '@/services/claudeService';
 import { DrawingCue } from '@/components/AnimatedDrawing';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+// Get API URL - use environment variable, or construct from current origin, or fallback to localhost
+function getApiBaseUrl(): string {
+  // First, try environment variable
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  
+  // In browser, try to construct from current origin
+  if (typeof window !== 'undefined') {
+    const origin = window.location.origin;
+    
+    // If on localhost, use localhost:3001
+    if (origin.includes('localhost')) {
+      return 'http://localhost:3001';
+    }
+    
+    // For production, you might need to set NEXT_PUBLIC_API_URL in Vercel
+    console.warn('[History] NEXT_PUBLIC_API_URL not set. Please configure it in Vercel environment variables.');
+    return origin; // Fallback to same origin
+  }
+  
+  // Server-side fallback
+  return 'http://localhost:3001';
+}
+
+// Export the function so it can be called dynamically
+export { getApiBaseUrl };
 
 export interface HistoryPage {
   id: string;
@@ -56,8 +82,9 @@ function getAuthHeaders() {
 
 export async function createHistorySession(question?: string, title?: string, initialProblem?: string, folderId?: number, domain?: string): Promise<number | null> {
   try {
-    console.log('[History Client] Creating session, API URL:', API_BASE_URL);
-    const response = await fetch(`${API_BASE_URL}/api/history/session`, {
+    const apiUrl = getApiBaseUrl();
+    console.log('[History Client] Creating session, API URL:', apiUrl);
+    const response = await fetch(`${apiUrl}/api/history/session`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify({ question, title, initialProblem, folderId, domain }),
@@ -99,7 +126,8 @@ export async function saveHistoryPage(
 ): Promise<boolean> {
   try {
     console.log('[History Client] Saving page:', { sessionId, pageIndex, hasExplanation: !!pageData.explanation });
-    const response = await fetch(`${API_BASE_URL}/api/history/page`, {
+    const apiUrl = getApiBaseUrl();
+    const response = await fetch(`${apiUrl}/api/history/page`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify({ sessionId, pageIndex, pageData }),
@@ -128,7 +156,8 @@ export async function saveHistoryPage(
 
 export async function getHistorySession(sessionId: number): Promise<HistorySession | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/history/session/${sessionId}`, {
+    const apiUrl = getApiBaseUrl();
+    const response = await fetch(`${apiUrl}/api/history/session/${sessionId}`, {
       headers: getAuthHeaders(),
     });
 
@@ -153,7 +182,8 @@ export async function listHistorySessions(limit: number = 50, offset: number = 0
       params.append('domain', domain);
     }
     
-    const response = await fetch(`${API_BASE_URL}/api/history/sessions?${params.toString()}`, {
+    const apiUrl = getApiBaseUrl();
+    const response = await fetch(`${apiUrl}/api/history/sessions?${params.toString()}`, {
       headers: getAuthHeaders(),
     });
 
@@ -167,7 +197,8 @@ export async function listHistorySessions(limit: number = 50, offset: number = 0
 
 export async function deleteHistorySession(sessionId: number): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/history/session/${sessionId}`, {
+    const apiUrl = getApiBaseUrl();
+    const response = await fetch(`${apiUrl}/api/history/session/${sessionId}`, {
       method: 'DELETE',
       headers: getAuthHeaders(),
     });
@@ -182,7 +213,8 @@ export async function deleteHistorySession(sessionId: number): Promise<boolean> 
 
 export async function moveHistorySession(sessionId: number, folderId?: number): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/history/session/${sessionId}/move`, {
+    const apiUrl = getApiBaseUrl();
+    const response = await fetch(`${apiUrl}/api/history/session/${sessionId}/move`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify({ folderId }),
@@ -200,7 +232,8 @@ export async function moveHistorySession(sessionId: number, folderId?: number): 
 export async function createHistoryFolder(name: string, parentFolderId?: number, iconImageUrl?: string): Promise<number | null> {
   try {
     console.log('[History Client] Creating folder:', { name, parentFolderId, iconImageUrl });
-    const response = await fetch(`${API_BASE_URL}/api/history/folder`, {
+    const apiUrl = getApiBaseUrl();
+    const response = await fetch(`${apiUrl}/api/history/folder`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify({ name, parentFolderId, iconImageUrl }),
@@ -240,7 +273,8 @@ export async function listHistoryFolders(parentFolderId?: number): Promise<Histo
       params.append('parentFolderId', parentFolderId.toString());
     }
     
-    const url = `${API_BASE_URL}/api/history/folders${params.toString() ? '?' + params.toString() : ''}`;
+    const apiUrl = getApiBaseUrl();
+    const url = `${apiUrl}/api/history/folders${params.toString() ? '?' + params.toString() : ''}`;
     const response = await fetch(url, {
       headers: getAuthHeaders(),
     });
@@ -261,7 +295,8 @@ export async function listHistoryFolders(parentFolderId?: number): Promise<Histo
 
 export async function getHistoryFolder(folderId: number): Promise<HistoryFolder | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/history/folder/${folderId}`, {
+    const apiUrl = getApiBaseUrl();
+    const response = await fetch(`${apiUrl}/api/history/folder/${folderId}`, {
       headers: getAuthHeaders(),
     });
 
@@ -278,7 +313,8 @@ export async function updateHistoryFolder(
   updates: { name?: string; iconImageUrl?: string; parentFolderId?: number }
 ): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/history/folder/${folderId}`, {
+    const apiUrl = getApiBaseUrl();
+    const response = await fetch(`${apiUrl}/api/history/folder/${folderId}`, {
       method: 'PUT',
       headers: getAuthHeaders(),
       body: JSON.stringify(updates),
@@ -294,7 +330,8 @@ export async function updateHistoryFolder(
 
 export async function deleteHistoryFolder(folderId: number): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/history/folder/${folderId}`, {
+    const apiUrl = getApiBaseUrl();
+    const response = await fetch(`${apiUrl}/api/history/folder/${folderId}`, {
       method: 'DELETE',
       headers: getAuthHeaders(),
     });

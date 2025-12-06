@@ -1,6 +1,36 @@
 'use client';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+// Get API URL - use environment variable, or construct from current origin, or fallback to localhost
+function getApiBaseUrl(): string {
+  // First, try environment variable
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  
+  // In browser, try to construct from current origin
+  if (typeof window !== 'undefined') {
+    // For production, assume backend is on same domain or use a subdomain
+    // You can customize this logic based on your deployment setup
+    const origin = window.location.origin;
+    
+    // If on localhost, use localhost:3001
+    if (origin.includes('localhost')) {
+      return 'http://localhost:3001';
+    }
+    
+    // For production, you might need to set NEXT_PUBLIC_API_URL in Vercel
+    // Or use a relative URL if backend is on same domain
+    // Or use your backend URL (e.g., Railway, Render, etc.)
+    console.warn('[Auth] NEXT_PUBLIC_API_URL not set. Please configure it in Vercel environment variables.');
+    return origin; // Fallback to same origin
+  }
+  
+  // Server-side fallback
+  return 'http://localhost:3001';
+}
+
+// Export the function so it can be called dynamically
+export { getApiBaseUrl };
 
 export interface User {
   id: number;
@@ -95,8 +125,10 @@ export async function register(email: string, password: string, name?: string): 
 
 export async function login(email: string, password: string): Promise<AuthResponse> {
   try {
+    const apiUrl = getApiBaseUrl();
     console.log('[Auth Client] Attempting login for:', email);
-    const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+    console.log('[Auth Client] Using API URL:', apiUrl);
+    const response = await fetch(`${apiUrl}/api/auth/login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -155,10 +187,11 @@ export async function getCurrentUser(): Promise<User | null> {
       return null;
     }
 
+    const apiUrl = getApiBaseUrl();
     console.log('[Auth Client] Token found, length:', token.length);
-    console.log('[Auth Client] Making request to:', `${API_BASE_URL}/api/auth/me`);
+    console.log('[Auth Client] Making request to:', `${apiUrl}/api/auth/me`);
     
-    const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+    const response = await fetch(`${apiUrl}/api/auth/me`, {
       headers: {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
