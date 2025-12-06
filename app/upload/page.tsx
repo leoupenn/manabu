@@ -128,10 +128,20 @@ export default function UploadPage() {
         filename: data.filename
       }));
       
-      // Redirect to explanation page after a moment
-      setTimeout(() => {
-        router.push('/explain');
-      }, 2000);
+      // Check if user is logged in before redirecting
+      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+      if (!token) {
+        // User not logged in - show message and redirect to login
+        setTimeout(() => {
+          alert('Please log in to view the explanation. You will be redirected to the login page.');
+          router.push('/login?redirect=/explain');
+        }, 2000);
+      } else {
+        // User is logged in - redirect to explanation page
+        setTimeout(() => {
+          router.push('/explain');
+        }, 2000);
+      }
     } catch (error) {
       console.error('Upload error:', error);
       setError(error instanceof Error ? error.message : 'Failed to upload image');
