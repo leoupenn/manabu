@@ -82,7 +82,12 @@ app.use(express.json());
 
 // Log all incoming requests for debugging
 app.use((req, res, next) => {
-  console.log(`[Server] ${req.method} ${req.path} from ${req.headers.origin || 'no origin'}`);
+  if (req.path.includes('/upload') || req.path.includes('/api/upload')) {
+    console.log(`[Server] ===== INCOMING REQUEST =====`);
+    console.log(`[Server] ${req.method} ${req.path} from ${req.headers.origin || 'no origin'}`);
+    console.log(`[Server] Full URL: ${req.url}`);
+    console.log(`[Server] Timestamp: ${new Date().toISOString()}`);
+  }
   next();
 });
 
@@ -92,6 +97,20 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+// Top-level request logger for ALL requests (for debugging)
+app.use((req, res, next) => {
+  // Only log upload-related requests to avoid spam
+  if (req.path.includes('/upload') || req.path.includes('/api/upload')) {
+    console.log('[Server] ===== INCOMING REQUEST =====');
+    console.log('[Server] Method:', req.method);
+    console.log('[Server] Path:', req.path);
+    console.log('[Server] URL:', req.url);
+    console.log('[Server] Original URL:', req.originalUrl);
+    console.log('[Server] Timestamp:', new Date().toISOString());
+  }
+  next();
+});
+
 // Middleware to log all requests to upload endpoints
 app.use('/api/upload', (req, res, next) => {
   console.log('[Upload Middleware] ===== REQUEST INTERCEPTED =====');
@@ -99,6 +118,7 @@ app.use('/api/upload', (req, res, next) => {
   console.log('[Upload Middleware] URL:', req.url);
   console.log('[Upload Middleware] Path:', req.path);
   console.log('[Upload Middleware] Original URL:', req.originalUrl);
+  console.log('[Upload Middleware] Timestamp:', new Date().toISOString());
   console.log('[Upload Middleware] Headers:', {
     'content-type': req.headers['content-type'],
     'content-length': req.headers['content-length'],
@@ -109,6 +129,7 @@ app.use('/api/upload', (req, res, next) => {
   console.log('[Upload Middleware] Body keys:', Object.keys(req.body || {}));
   console.log('[Upload Middleware] Query:', req.query);
   console.log('[Upload Middleware] Params:', req.params);
+  console.log('[Upload Middleware] IP:', req.ip || req.connection?.remoteAddress);
   next();
 });
 
@@ -271,8 +292,32 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
   }
 });
 
+// Diagnostic endpoint to test if server is reachable
+app.get('/api/upload/test', (req, res) => {
+  console.log('[Upload Test] Test endpoint hit');
+  res.json({ 
+    success: true, 
+    message: 'Upload server is reachable',
+    timestamp: new Date().toISOString(),
+    serverPort: process.env.PORT || 3001
+  });
+});
+
 // Token-based image upload endpoint (for mobile uploads via QR code)
-app.post('/api/upload/token/:token', upload.single('image'), async (req, res) => {
+// Add a pre-multer handler to log route matching
+app.post('/api/upload/token/:token', (req, res, next) => {
+  console.log('[Upload Token Route] ===== ROUTE MATCHED =====');
+  console.log('[Upload Token Route] Route handler called BEFORE multer');
+  console.log('[Upload Token Route] Method:', req.method);
+  console.log('[Upload Token Route] Path:', req.path);
+  console.log('[Upload Token Route] Params:', req.params);
+  console.log('[Upload Token Route] Token param:', req.params.token);
+  console.log('[Upload Token Route] Headers:', {
+    'content-type': req.headers['content-type'],
+    'content-length': req.headers['content-length']
+  });
+  next();
+}, upload.single('image'), async (req, res) => {
   console.log('[Upload Token API] ===== TOKEN UPLOAD REQUEST RECEIVED =====');
   console.log('[Upload Token API] Timestamp:', new Date().toISOString());
   console.log('[Upload Token API] Request method:', req.method);

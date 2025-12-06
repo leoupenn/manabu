@@ -120,13 +120,52 @@ export default function MobileUploadPage() {
       console.log('[Mobile Upload] Backend URL:', backendUrl);
       console.log('[Mobile Upload] Token:', token ? `${token.substring(0, 8)}...` : 'MISSING');
       console.log('[Mobile Upload] Current origin:', typeof window !== 'undefined' ? window.location.origin : 'N/A');
+      console.log('[Mobile Upload] FormData entries:', formData.has('image') ? 'Has image' : 'NO IMAGE IN FORMDATA');
+      console.log('[Mobile Upload] File name:', file.name);
+      console.log('[Mobile Upload] File size:', file.size);
+      console.log('[Mobile Upload] File type:', file.type);
+      
+      // First, test if the server is reachable
+      try {
+        console.log('[Mobile Upload] Testing server connectivity...');
+        const testResponse = await fetch(`${backendUrl}/api/upload/test`, {
+          method: 'GET',
+          signal: AbortSignal.timeout(5000) // 5 second timeout
+        });
+        if (testResponse.ok) {
+          const testData = await testResponse.json();
+          console.log('[Mobile Upload] Server is reachable:', testData);
+        } else {
+          console.warn('[Mobile Upload] Server test returned non-OK status:', testResponse.status);
+        }
+      } catch (testError) {
+        console.error('[Mobile Upload] ===== SERVER NOT REACHABLE =====');
+        console.error('[Mobile Upload] Cannot connect to server at:', backendUrl);
+        console.error('[Mobile Upload] Test error:', testError);
+        throw new Error(`Cannot connect to server at ${backendUrl}. Please check if the server is running.`);
+      }
+      
       console.log('[Mobile Upload] Making fetch request...');
       
       const fetchStartTime = Date.now();
-      const response = await fetch(uploadUrl, {
-        method: 'POST',
-        body: formData
-      });
+      let response: Response;
+      try {
+        response = await fetch(uploadUrl, {
+          method: 'POST',
+          body: formData,
+          signal: AbortSignal.timeout(60000) // 60 second timeout for upload
+        });
+      } catch (fetchError) {
+        console.error('[Mobile Upload] ===== FETCH REQUEST FAILED =====');
+        console.error('[Mobile Upload] Fetch error type:', fetchError instanceof Error ? fetchError.constructor.name : typeof fetchError);
+        console.error('[Mobile Upload] Fetch error message:', fetchError instanceof Error ? fetchError.message : String(fetchError));
+        console.error('[Mobile Upload] This usually means:');
+        console.error('[Mobile Upload] 1. Server is not running');
+        console.error('[Mobile Upload] 2. Wrong backend URL');
+        console.error('[Mobile Upload] 3. Network/CORS issue');
+        console.error('[Mobile Upload] 4. Request timeout');
+        throw fetchError;
+      }
       const fetchEndTime = Date.now();
       
       console.log('[Mobile Upload] ===== FETCH RESPONSE RECEIVED =====');
@@ -166,9 +205,32 @@ export default function MobileUploadPage() {
       }
 
       console.log('[Mobile Upload] Response OK, parsing JSON...');
-      const data = await response.json();
+      let data: any;
+      try {
+        const responseText = await response.text();
+        console.log('[Mobile Upload] Raw response text:', responseText);
+        try {
+          data = JSON.parse(responseText);
+        } catch (e) {
+          console.error('[Mobile Upload] Failed to parse JSON:', e);
+          console.error('[Mobile Upload] Response was not valid JSON');
+          throw new Error('Server returned invalid response');
+        }
+      } catch (e) {
+        console.error('[Mobile Upload] Failed to read response:', e);
+        throw e;
+      }
+      
       console.log('[Mobile Upload] ===== UPLOAD SUCCESSFUL =====');
       console.log('[Mobile Upload] Response data:', data);
+      console.log('[Mobile Upload] Response success flag:', data.success);
+      console.log('[Mobile Upload] Response message:', data.message);
+      
+      // Verify we got a real success response
+      if (!data.success && !data.fileUrl) {
+        console.error('[Mobile Upload] WARNING: Response claims success but missing success flag or fileUrl');
+        throw new Error('Upload response indicates failure');
+      }
       
       setStatus('success');
       setErrorMessage(null);

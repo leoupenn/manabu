@@ -187,26 +187,6 @@ export default function ExplainPage() {
       // The server will automatically send session-id, but we can also request it explicitly
       client.emit('get-session-id');
       
-      // Check if there's an uploaded image from the upload page
-      const uploadedImageStr = sessionStorage.getItem('uploadedImage');
-      if (uploadedImageStr) {
-        try {
-          const uploadedImage = JSON.parse(uploadedImageStr);
-          // Store the image URL so we can display it in history
-          initialProblemRef.current = uploadedImage.url;
-          console.log('[History] Storing image URL as initial problem:', uploadedImage.url);
-          // Send image to WebSocket server
-          client.emit('image-upload', {
-            url: uploadedImage.url,
-            filename: uploadedImage.filename
-          });
-          // Clear from sessionStorage after sending
-          sessionStorage.removeItem('uploadedImage');
-        } catch (error) {
-          console.error('Error parsing uploaded image:', error);
-        }
-      }
-      
       // Check for any pending explanations that might have arrived while disconnected
       // This is a fallback in case the WebSocket was temporarily disconnected or we navigated
       const pendingExplanation = sessionStorage.getItem('pendingExplanation');
@@ -228,6 +208,7 @@ export default function ExplainPage() {
     });
 
     // Listen for session ID from server
+    // Wait for session-id before processing uploaded images - this ensures the session is registered on the server
     client.on('session-id', (data: unknown) => {
       const sessionData = data as { sessionId: string };
       console.log('[Explain Page] Received session ID:', sessionData.sessionId);
@@ -236,6 +217,28 @@ export default function ExplainPage() {
       // Store in sessionStorage so upload page can access it
       if (typeof window !== 'undefined') {
         sessionStorage.setItem('websocketSessionId', sessionData.sessionId);
+      }
+      
+      // NOW check if there's an uploaded image from the upload page
+      // We wait for session-id to ensure the session is registered on the server
+      const uploadedImageStr = sessionStorage.getItem('uploadedImage');
+      if (uploadedImageStr) {
+        try {
+          const uploadedImage = JSON.parse(uploadedImageStr);
+          // Store the image URL so we can display it in history
+          initialProblemRef.current = uploadedImage.url;
+          console.log('[History] Storing image URL as initial problem:', uploadedImage.url);
+          console.log('[Explain Page] Emitting image-upload event for sessionStorage image');
+          // Send image to WebSocket server - now that session is registered
+          client.emit('image-upload', {
+            url: uploadedImage.url,
+            filename: uploadedImage.filename
+          });
+          // Clear from sessionStorage after sending
+          sessionStorage.removeItem('uploadedImage');
+        } catch (error) {
+          console.error('[Explain Page] Error parsing uploaded image:', error);
+        }
       }
       
       // Now that we have the session ID, request upload token

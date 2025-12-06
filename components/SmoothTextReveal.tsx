@@ -83,10 +83,45 @@ export default function SmoothTextReveal({
       // Use ref to get current speed (not captured closure value)
       const currentSpeed = revealSpeedRef.current;
       const elapsed = (currentTime - startTimeRef.current) / 1000 + pausedTimeRef.current;
-      const targetLength = Math.min(
+      let targetLength = Math.min(
         Math.floor(elapsed * currentSpeed),
         text.length
       );
+      
+      // Ensure we don't cut in the middle of a word or LaTeX expression
+      // Find the nearest safe boundary (word boundary or complete LaTeX expression)
+      if (targetLength < text.length) {
+        // Check if we're in the middle of a LaTeX expression
+        const beforeChar = text[targetLength - 1];
+        const afterChar = text[targetLength];
+        
+        // If we're inside a LaTeX expression, find the end of it
+        if (beforeChar === '$' || beforeChar === '\\') {
+          // We might be at the start of a LaTeX expression, check if it's complete
+          const remainingText = text.substring(targetLength);
+          const latexEndMatch = remainingText.match(/^\$\$|^\$|^\\\]|^\\\)/);
+          if (!latexEndMatch) {
+            // We're inside an incomplete LaTeX expression, find the end
+            const latexEnd = remainingText.search(/\$\$|\$|\\\]|\\\)/);
+            if (latexEnd !== -1) {
+              const matchLength = remainingText.substring(latexEnd).match(/^\$\$/) ? 2 : 1;
+              targetLength = targetLength + latexEnd + matchLength;
+            }
+          }
+        } else if (afterChar && afterChar !== ' ' && afterChar !== '\n' && afterChar !== '\t') {
+          // We're in the middle of a word, find the next word boundary
+          const nextSpace = text.indexOf(' ', targetLength);
+          const nextNewline = text.indexOf('\n', targetLength);
+          const nextBoundary = Math.min(
+            nextSpace !== -1 ? nextSpace : text.length,
+            nextNewline !== -1 ? nextNewline : text.length
+          );
+          // Only extend if it's not too far (within 20 characters)
+          if (nextBoundary - targetLength < 20) {
+            targetLength = nextBoundary;
+          }
+        }
+      }
 
       // Update more frequently for smoother animation (every frame if changed)
       if (targetLength !== lastRevealedLengthRef.current) {
@@ -237,7 +272,41 @@ export default function SmoothTextReveal({
       // The audioTime already accounts for playback speed (it's the actual position in the audio file)
       // When speed changes, audioTime updates naturally as the audio plays, keeping text in sync
       const progress = Math.min(Math.max(audioTime, 0) / audioDuration, 1);
-      const targetLength = Math.floor(progress * text.length);
+      let targetLength = Math.floor(progress * text.length);
+      
+      // Ensure we don't cut in the middle of a word or LaTeX expression
+      // Find the nearest safe boundary (word boundary or complete LaTeX expression)
+      if (targetLength < text.length) {
+        // Check if we're in the middle of a LaTeX expression
+        const beforeChar = text[targetLength - 1];
+        const afterChar = text[targetLength];
+        
+        // If we're inside a LaTeX expression, find the end of it
+        if (beforeChar === '$' || beforeChar === '\\') {
+          // We might be at the start of a LaTeX expression, check if it's complete
+          const remainingText = text.substring(targetLength);
+          const latexEndMatch = remainingText.match(/^\$\$|^\$|^\\\]|^\\\)/);
+          if (!latexEndMatch) {
+            // We're inside an incomplete LaTeX expression, find the end
+            const latexEnd = remainingText.search(/\$\$|\$|\\\]|\\\)/);
+            if (latexEnd !== -1) {
+              targetLength = targetLength + latexEnd + (remainingText.match(/^\$\$/) ? 2 : 1);
+            }
+          }
+        } else if (afterChar && afterChar !== ' ' && afterChar !== '\n' && afterChar !== '\t') {
+          // We're in the middle of a word, find the next word boundary
+          const nextSpace = text.indexOf(' ', targetLength);
+          const nextNewline = text.indexOf('\n', targetLength);
+          const nextBoundary = Math.min(
+            nextSpace !== -1 ? nextSpace : text.length,
+            nextNewline !== -1 ? nextNewline : text.length
+          );
+          // Only extend if it's not too far (within 20 characters)
+          if (nextBoundary - targetLength < 20) {
+            targetLength = nextBoundary;
+          }
+        }
+      }
       
       // Always update to stay in sync with audio (allow going backwards if audio is paused/seeked)
       setRevealedLength(targetLength);
