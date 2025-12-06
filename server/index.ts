@@ -16,19 +16,48 @@ initializeDatabase();
 
 const app = express();
 const httpServer = createServer(app);
-const io = new Server(httpServer, {
-  cors: {
-    origin: process.env.NEXT_PUBLIC_ORIGIN || "http://localhost:3000",
-    methods: ["GET", "POST"]
-  }
-});
+// CORS configuration - allow multiple origins for production
+const allowedOrigins = [
+  process.env.NEXT_PUBLIC_ORIGIN,
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+  'http://localhost:3000',
+  'http://localhost:3001',
+].filter(Boolean) as string[];
 
-app.use(cors({
-  origin: process.env.NEXT_PUBLIC_ORIGIN || "http://localhost:3000",
+const corsOptions = {
+  origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+    // Allow requests with no origin (like mobile apps or curl requests)
+    if (!origin) {
+      callback(null, true);
+      return;
+    }
+    
+    // Check if origin is in allowed list
+    if (allowedOrigins.some(allowed => origin.includes(allowed.replace(/^https?:\/\//, '')))) {
+      callback(null, true);
+      return;
+    }
+    
+    // For production, allow any vercel.app domain
+    if (origin.includes('vercel.app') || origin.includes('localhost')) {
+      callback(null, true);
+      return;
+    }
+    
+    console.warn('[CORS] Blocked origin:', origin);
+    callback(new Error('Not allowed by CORS'));
+  },
   credentials: true,
   allowedHeaders: ['Content-Type', 'Authorization'],
-  exposedHeaders: ['Authorization']
-}));
+  exposedHeaders: ['Authorization'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
+};
+
+const io = new Server(httpServer, {
+  cors: corsOptions
+});
+
+app.use(cors(corsOptions));
 app.use(express.json());
 
 // Ensure uploads directory exists

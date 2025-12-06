@@ -74,12 +74,20 @@ export async function register(email: string, password: string, name?: string): 
     const apiUrl = getApiBaseUrl();
     console.log('[Auth Client] Attempting registration for:', email);
     console.log('[Auth Client] Using API URL:', apiUrl);
+    console.log('[Auth Client] Current origin:', typeof window !== 'undefined' ? window.location.origin : 'server');
+    console.log('[Auth Client] NEXT_PUBLIC_API_URL env var:', process.env.NEXT_PUBLIC_API_URL || 'NOT SET');
+    
     const response = await fetch(`${apiUrl}/api/auth/register`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ email, password, name }),
+      credentials: 'include', // Include cookies for CORS
+    }).catch((fetchError) => {
+      // Network error (CORS, connection refused, etc.)
+      console.error('[Auth Client] Fetch error:', fetchError);
+      throw new Error(`Network error: ${fetchError.message}. Check if backend is running and CORS is configured correctly. API URL: ${apiUrl}`);
     });
 
     console.log('[Auth Client] Registration response status:', response.status);
@@ -130,15 +138,24 @@ export async function login(email: string, password: string): Promise<AuthRespon
     const apiUrl = getApiBaseUrl();
     console.log('[Auth Client] Attempting login for:', email);
     console.log('[Auth Client] Using API URL:', apiUrl);
+    console.log('[Auth Client] Current origin:', typeof window !== 'undefined' ? window.location.origin : 'server');
+    console.log('[Auth Client] NEXT_PUBLIC_API_URL env var:', process.env.NEXT_PUBLIC_API_URL || 'NOT SET');
+    
     const response = await fetch(`${apiUrl}/api/auth/login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ email, password }),
+      credentials: 'include', // Include cookies for CORS
+    }).catch((fetchError) => {
+      // Network error (CORS, connection refused, etc.)
+      console.error('[Auth Client] Fetch error:', fetchError);
+      throw new Error(`Network error: ${fetchError.message}. Check if backend is running and CORS is configured correctly. API URL: ${apiUrl}`);
     });
 
     console.log('[Auth Client] Login response status:', response.status);
+    console.log('[Auth Client] Response headers:', Object.fromEntries(response.headers.entries()));
     
     if (!response.ok) {
       let errorText = '';
@@ -192,12 +209,18 @@ export async function getCurrentUser(): Promise<User | null> {
     const apiUrl = getApiBaseUrl();
     console.log('[Auth Client] Token found, length:', token.length);
     console.log('[Auth Client] Making request to:', `${apiUrl}/api/auth/me`);
+    console.log('[Auth Client] Current origin:', typeof window !== 'undefined' ? window.location.origin : 'server');
     
     const response = await fetch(`${apiUrl}/api/auth/me`, {
       headers: {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
+      credentials: 'include', // Include cookies for CORS
+    }).catch((fetchError) => {
+      // Network error (CORS, connection refused, etc.)
+      console.error('[Auth Client] Fetch error:', fetchError);
+      throw fetchError;
     });
 
     console.log('[Auth Client] Response status:', response.status);
