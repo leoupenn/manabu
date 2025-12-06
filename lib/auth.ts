@@ -95,6 +95,10 @@ export async function register(email: string, password: string, name?: string): 
     console.log('[Auth Client] Current origin:', typeof window !== 'undefined' ? window.location.origin : 'server');
     console.log('[Auth Client] Request will go to:', fullUrl);
     
+    console.log('[Auth Client] Making fetch request to:', fullUrl);
+    console.log('[Auth Client] Request method: POST');
+    console.log('[Auth Client] Request headers:', { 'Content-Type': 'application/json' });
+    
     const response = await fetch(fullUrl, {
       method: 'POST',
       headers: {
@@ -105,7 +109,20 @@ export async function register(email: string, password: string, name?: string): 
     }).catch((fetchError) => {
       // Network error (CORS, connection refused, etc.)
       console.error('[Auth Client] Fetch error:', fetchError);
+      console.error('[Auth Client] Error details:', {
+        message: fetchError.message,
+        name: fetchError.name,
+        stack: fetchError.stack
+      });
       throw new Error(`Network error: ${fetchError.message}. Check if backend is running and CORS is configured correctly. API URL: ${apiUrl}`);
+    });
+    
+    console.log('[Auth Client] Response received:', {
+      status: response.status,
+      statusText: response.statusText,
+      ok: response.ok,
+      url: response.url,
+      headers: Object.fromEntries(response.headers.entries())
     });
 
     console.log('[Auth Client] Registration response status:', response.status);

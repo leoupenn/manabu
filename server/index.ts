@@ -60,6 +60,12 @@ const io = new Server(httpServer, {
 app.use(cors(corsOptions));
 app.use(express.json());
 
+// Log all incoming requests for debugging
+app.use((req, res, next) => {
+  console.log(`[Server] ${req.method} ${req.path} from ${req.headers.origin || 'no origin'}`);
+  next();
+});
+
 // Ensure uploads directory exists
 const uploadsDir = path.join(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadsDir)) {
@@ -113,8 +119,22 @@ app.use('/uploads', express.static(uploadsDir));
 
 // Authentication endpoints
 app.post('/api/auth/register', async (req, res) => {
+  console.log('[Server] POST /api/auth/register received');
+  console.log('[Server] Request origin:', req.headers.origin);
+  console.log('[Server] Request method:', req.method);
+  console.log('[Server] Request body:', { email: req.body?.email, hasPassword: !!req.body?.password, name: req.body?.name });
+  
   try {
     const { email, password, name } = req.body;
+    
+    if (!email || !password) {
+      console.log('[Server] Missing email or password');
+      return res.status(400).json({
+        success: false,
+        error: 'Email and password are required'
+      });
+    }
+    
     const result = await registerUser(email, password, name);
     
     if (result.success) {
@@ -139,8 +159,22 @@ app.post('/api/auth/register', async (req, res) => {
 });
 
 app.post('/api/auth/login', async (req, res) => {
+  console.log('[Server] POST /api/auth/login received');
+  console.log('[Server] Request origin:', req.headers.origin);
+  console.log('[Server] Request method:', req.method);
+  console.log('[Server] Request body:', { email: req.body?.email, hasPassword: !!req.body?.password });
+  
   try {
     const { email, password } = req.body;
+    
+    if (!email || !password) {
+      console.log('[Server] Missing email or password');
+      return res.status(400).json({
+        success: false,
+        error: 'Email and password are required'
+      });
+    }
+    
     const result = await loginUser(email, password);
     
     if (result.success) {
