@@ -136,11 +136,31 @@ where description is what should be drawn. Otherwise, provide helpful, direct ex
     // Convert relative URL to absolute URL if needed
     let absoluteImageUrl = imageUrl;
     if (imageUrl.startsWith('/')) {
-      const baseUrl = process.env.NEXT_PUBLIC_ORIGIN || 'http://localhost:3001';
+      // Try multiple sources for the base URL
+      const baseUrl = 
+        process.env.BACKEND_URL ||
+        process.env.API_URL ||
+        process.env.RENDER_EXTERNAL_URL ||
+        process.env.NEXT_PUBLIC_API_URL ||
+        process.env.NEXT_PUBLIC_ORIGIN ||
+        'http://localhost:3001';
+      
+      // Validate base URL
+      if (!baseUrl || baseUrl === 'undefined' || (!baseUrl.startsWith('http://') && !baseUrl.startsWith('https://'))) {
+        console.error('[analyzeImageWithVision] ERROR: Invalid base URL:', baseUrl);
+        throw new Error(`Invalid base URL configuration: ${baseUrl}. Please set BACKEND_URL or API_URL environment variable.`);
+      }
+      
       absoluteImageUrl = `${baseUrl}${imageUrl}`;
     }
+    
+    // Final validation
+    if (!absoluteImageUrl || absoluteImageUrl === 'undefined' || (!absoluteImageUrl.startsWith('http://') && !absoluteImageUrl.startsWith('https://'))) {
+      console.error('[analyzeImageWithVision] ERROR: Invalid absolute image URL:', absoluteImageUrl);
+      throw new Error(`Invalid image URL: ${absoluteImageUrl}`);
+    }
 
-    console.log('Fetching image from:', absoluteImageUrl);
+    console.log('[analyzeImageWithVision] Fetching image from:', absoluteImageUrl);
 
     // Fetch image as base64 for OpenAI Vision API
     let imageBase64: string;
@@ -169,12 +189,25 @@ where description is what should be drawn. Otherwise, provide helpful, direct ex
       
       console.log('Image fetched successfully, size:', imageBuffer.length, 'bytes, type:', imageMimeType);
     } catch (error: any) {
-      console.error('Failed to fetch image:', error);
-      if (error.response) {
-        console.error('Response status:', error.response.status);
-        console.error('Response data:', error.response.data);
+      console.error('[analyzeImageWithVision] Failed to fetch image:', error);
+      console.error('[analyzeImageWithVision] Attempted URL:', absoluteImageUrl);
+      
+      if (error.code === 'ENOTFOUND' || error.message?.includes('getaddrinfo')) {
+        console.error('[analyzeImageWithVision] DNS resolution failed - URL may be invalid');
+        throw new Error(`Failed to load image: Invalid URL or hostname not found. URL: ${absoluteImageUrl}. Please check BACKEND_URL or API_URL environment variable.`);
       }
-      throw new Error(`Failed to load image for analysis: ${error.message || 'Unknown error'}`);
+      
+      if (error.response) {
+        console.error('[analyzeImageWithVision] Response status:', error.response.status);
+        console.error('[analyzeImageWithVision] Response data:', error.response.data);
+        throw new Error(`Failed to load image for analysis: HTTP ${error.response.status} - ${error.response.statusText || 'Unknown error'}`);
+      }
+      
+      if (error.message?.includes('undefined')) {
+        throw new Error(`Failed to load image: URL contains 'undefined'. Please set BACKEND_URL or API_URL environment variable. Attempted URL: ${absoluteImageUrl}`);
+      }
+      
+      throw new Error(`Failed to load image for analysis: ${error.message || 'Unknown error'}. URL: ${absoluteImageUrl}`);
     }
 
     try {

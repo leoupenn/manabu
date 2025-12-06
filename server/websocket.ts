@@ -20,29 +20,47 @@ let ioInstance: SocketIOServer | null = null;
  */
 function getBackendUrl(): string {
   // Try multiple sources for the backend URL (in order of preference)
-  let backendUrl = 
-    process.env.BACKEND_URL ||
-    process.env.API_URL ||
-    process.env.RENDER_EXTERNAL_URL || // Render.com
-    process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : null || // Railway
-    process.env.FLY_APP_NAME ? `https://${process.env.FLY_APP_NAME}.fly.dev` : null || // Fly.io
-    process.env.HEROKU_APP_NAME ? `https://${process.env.HEROKU_APP_NAME}.herokuapp.com` : null || // Heroku
-    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null || // Vercel (though backend usually isn't on Vercel)
-    process.env.NEXT_PUBLIC_API_URL || // Client-side variable (may not be set on server)
-    null;
+  let backendUrl: string | null = null;
+  
+  if (process.env.BACKEND_URL) {
+    backendUrl = process.env.BACKEND_URL;
+  } else if (process.env.API_URL) {
+    backendUrl = process.env.API_URL;
+  } else if (process.env.RENDER_EXTERNAL_URL) {
+    backendUrl = process.env.RENDER_EXTERNAL_URL;
+  } else if (process.env.RAILWAY_PUBLIC_DOMAIN) {
+    backendUrl = `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
+  } else if (process.env.FLY_APP_NAME) {
+    backendUrl = `https://${process.env.FLY_APP_NAME}.fly.dev`;
+  } else if (process.env.HEROKU_APP_NAME) {
+    backendUrl = `https://${process.env.HEROKU_APP_NAME}.herokuapp.com`;
+  } else if (process.env.VERCEL_URL) {
+    backendUrl = `https://${process.env.VERCEL_URL}`;
+  } else if (process.env.NEXT_PUBLIC_API_URL) {
+    backendUrl = process.env.NEXT_PUBLIC_API_URL;
+  }
   
   // If no URL found, check if we're in production and log a warning
-  if (!backendUrl) {
+  if (!backendUrl || backendUrl.trim() === '' || backendUrl === 'undefined') {
     if (process.env.NODE_ENV === 'production') {
       console.warn('[getBackendUrl] WARNING: No backend URL configured in production! Using localhost fallback.');
       console.warn('[getBackendUrl] Please set BACKEND_URL or API_URL environment variable.');
     }
     // Fallback to localhost for development
-    backendUrl = process.env.PORT ? `http://localhost:${process.env.PORT}` : 'http://localhost:3001';
+    const port = process.env.PORT || '3001';
+    backendUrl = `http://localhost:${port}`;
   }
   
-  // Remove trailing slash
-  const cleanUrl = backendUrl.replace(/\/$/, '');
+  // Remove trailing slash and ensure it's a valid URL
+  const cleanUrl = backendUrl.trim().replace(/\/$/, '');
+  
+  // Validate URL format
+  if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
+    console.error('[getBackendUrl] ERROR: Invalid URL format:', cleanUrl);
+    console.error('[getBackendUrl] Falling back to localhost:3001');
+    return 'http://localhost:3001';
+  }
+  
   console.log('[getBackendUrl] Using backend URL:', cleanUrl);
   return cleanUrl;
 }
@@ -99,10 +117,22 @@ export async function processImageUpload(
     let imageUrl = imageData.url;
     let fullImageUrl = imageUrl; // Store full URL for history
     
+    // Validate that we have a valid URL
+    if (!imageUrl || imageUrl.trim() === '' || imageUrl === 'undefined') {
+      throw new Error('Invalid image URL: URL is empty or undefined');
+    }
+    
     // Always ensure we have a full URL for storage in history
     if (imageUrl.startsWith('/')) {
       // Get the backend URL from environment
       const backendUrl = getBackendUrl();
+      
+      // Validate backend URL
+      if (!backendUrl || backendUrl === 'undefined' || (!backendUrl.startsWith('http://') && !backendUrl.startsWith('https://'))) {
+        console.error('[processImageUpload] ERROR: Invalid backend URL:', backendUrl);
+        throw new Error(`Invalid backend URL configuration: ${backendUrl}. Please set BACKEND_URL or API_URL environment variable.`);
+      }
+      
       fullImageUrl = `${backendUrl}${imageUrl}`;
       imageUrl = fullImageUrl;
       console.log('[processImageUpload] Converted relative URL to full URL:', fullImageUrl);
@@ -110,9 +140,22 @@ export async function processImageUpload(
       // If it's not a relative path and not a full URL, it might be just a filename
       // Try to construct a full URL
       const backendUrl = getBackendUrl();
+      
+      // Validate backend URL
+      if (!backendUrl || backendUrl === 'undefined' || (!backendUrl.startsWith('http://') && !backendUrl.startsWith('https://'))) {
+        console.error('[processImageUpload] ERROR: Invalid backend URL:', backendUrl);
+        throw new Error(`Invalid backend URL configuration: ${backendUrl}. Please set BACKEND_URL or API_URL environment variable.`);
+      }
+      
       fullImageUrl = `${backendUrl}/uploads/${imageUrl}`;
       imageUrl = fullImageUrl;
       console.log('[processImageUpload] Constructed full URL from filename:', fullImageUrl);
+    }
+    
+    // Final validation of the constructed URL
+    if (!imageUrl || imageUrl === 'undefined' || (!imageUrl.startsWith('http://') && !imageUrl.startsWith('https://'))) {
+      console.error('[processImageUpload] ERROR: Final image URL is invalid:', imageUrl);
+      throw new Error(`Invalid image URL after construction: ${imageUrl}`);
     }
     
     console.log('[processImageUpload] Final image URL for analysis:', imageUrl);
