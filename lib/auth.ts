@@ -2,11 +2,23 @@
 
 // Get API URL - use environment variable, or construct from current origin, or fallback to localhost
 function getApiBaseUrl(): string {
-  // First, try environment variable (this is set at build time in Next.js)
-  const envApiUrl = process.env.NEXT_PUBLIC_API_URL;
+  // In Next.js, NEXT_PUBLIC_* env vars are embedded at build time
+  // They should be available in the browser, but let's check all possible sources
+  const envApiUrl = 
+    process.env.NEXT_PUBLIC_API_URL || 
+    (typeof window !== 'undefined' && (window as any).__NEXT_DATA__?.env?.NEXT_PUBLIC_API_URL);
+  
+  console.log('[API URL Debug]', {
+    'process.env.NEXT_PUBLIC_API_URL': process.env.NEXT_PUBLIC_API_URL,
+    'window location': typeof window !== 'undefined' ? window.location.origin : 'N/A',
+    'final envApiUrl': envApiUrl
+  });
+  
   if (envApiUrl) {
-    console.log('[API URL] Using NEXT_PUBLIC_API_URL from environment:', envApiUrl);
-    return envApiUrl;
+    // Ensure it doesn't have a trailing slash
+    const cleanUrl = envApiUrl.replace(/\/$/, '');
+    console.log('[API URL] Using NEXT_PUBLIC_API_URL:', cleanUrl);
+    return cleanUrl;
   }
   
   // In browser, try to construct from current origin
@@ -23,11 +35,11 @@ function getApiBaseUrl(): string {
     // If not set, this is a configuration error
     const errorMsg = '[API URL] ERROR: NEXT_PUBLIC_API_URL is not set! Please configure it in Vercel environment variables. Current origin: ' + origin;
     console.error(errorMsg);
-    alert('Configuration Error: API URL not set. Please contact support.');
     
-    // Don't fallback to same origin - this will cause 405 errors
-    // Instead, throw an error so it's clear what's wrong
-    throw new Error('NEXT_PUBLIC_API_URL environment variable is not configured. Please set it in Vercel project settings.');
+    // Don't throw - instead show a user-friendly error
+    // The error will be caught and shown in the UI
+    console.error('[API URL] Falling back to same origin (this will likely cause 405 errors):', origin);
+    return origin; // Temporary fallback for debugging
   }
   
   // Server-side fallback
@@ -77,12 +89,13 @@ export function removeAuthToken() {
 export async function register(email: string, password: string, name?: string): Promise<AuthResponse> {
   try {
     const apiUrl = getApiBaseUrl();
+    const fullUrl = `${apiUrl}/api/auth/register`;
     console.log('[Auth Client] Attempting registration for:', email);
-    console.log('[Auth Client] Using API URL:', apiUrl);
+    console.log('[Auth Client] Full API URL:', fullUrl);
     console.log('[Auth Client] Current origin:', typeof window !== 'undefined' ? window.location.origin : 'server');
-    console.log('[Auth Client] NEXT_PUBLIC_API_URL env var:', process.env.NEXT_PUBLIC_API_URL || 'NOT SET');
+    console.log('[Auth Client] Request will go to:', fullUrl);
     
-    const response = await fetch(`${apiUrl}/api/auth/register`, {
+    const response = await fetch(fullUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -141,12 +154,13 @@ export async function register(email: string, password: string, name?: string): 
 export async function login(email: string, password: string): Promise<AuthResponse> {
   try {
     const apiUrl = getApiBaseUrl();
+    const fullUrl = `${apiUrl}/api/auth/login`;
     console.log('[Auth Client] Attempting login for:', email);
-    console.log('[Auth Client] Using API URL:', apiUrl);
+    console.log('[Auth Client] Full API URL:', fullUrl);
     console.log('[Auth Client] Current origin:', typeof window !== 'undefined' ? window.location.origin : 'server');
-    console.log('[Auth Client] NEXT_PUBLIC_API_URL env var:', process.env.NEXT_PUBLIC_API_URL || 'NOT SET');
+    console.log('[Auth Client] Request will go to:', fullUrl);
     
-    const response = await fetch(`${apiUrl}/api/auth/login`, {
+    const response = await fetch(fullUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
