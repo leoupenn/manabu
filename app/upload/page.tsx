@@ -33,11 +33,17 @@ export default function UploadPage() {
         uploadPageUrl = `${publicUrl.replace(/\/$/, '')}/upload`;
       } else if (isDev) {
         // Development: use current origin (localhost:3000)
+        // NOTE: localhost won't work when scanning from phone - phone needs to be on same network
+        // For phone testing in dev, use your computer's local IP (e.g., http://192.168.1.100:3000/upload)
         uploadPageUrl = `${window.location.origin}/upload`;
       } else {
         // Production: use current origin (will be the deployed domain)
         uploadPageUrl = `${window.location.origin}/upload`;
       }
+      
+      console.log('[Upload Page] QR Code URL generated:', uploadPageUrl);
+      console.log('[Upload Page] Current origin:', window.location.origin);
+      console.log('[Upload Page] Is development:', isDev);
     } else {
       // Server-side: use environment variable or construct from NEXT_PUBLIC_URL
       const publicUrl = process.env.NEXT_PUBLIC_URL;
