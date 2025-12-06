@@ -96,20 +96,30 @@ export async function loginUser(
   try {
     // Validate input
     if (!email || !password) {
+      console.log('[Auth] Login attempt with missing email or password');
       return { success: false, error: 'Email and password are required' };
     }
 
+    console.log('[Auth] Login attempt for email:', email);
+    
     // Find user
     const user = userDb.findByEmail(email);
     if (!user) {
+      console.log('[Auth] User not found for email:', email);
       return { success: false, error: 'Invalid email or password' };
     }
 
+    console.log('[Auth] User found, ID:', user.id);
+    console.log('[Auth] Verifying password...');
+    
     // Verify password
     const isValid = await bcrypt.compare(password, user.password_hash);
     if (!isValid) {
+      console.log('[Auth] Password verification failed for user:', email);
       return { success: false, error: 'Invalid email or password' };
     }
+
+    console.log('[Auth] Password verified successfully');
 
     // Generate JWT token
     const token = jwt.sign(

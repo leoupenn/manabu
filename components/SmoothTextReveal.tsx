@@ -1,4 +1,4 @@
-'use client';
+'use client'; // eslint-disable-line no-unused-vars
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { gsap } from 'gsap';

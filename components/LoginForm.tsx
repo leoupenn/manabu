@@ -77,7 +77,14 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
       } else {
         const errorMsg = result.error || 'Authentication failed';
         console.error('[LoginForm] Authentication failed:', errorMsg);
-        setError(errorMsg);
+        
+        // Provide helpful message if it's an invalid credentials error
+        let displayError = errorMsg;
+        if (errorMsg.includes('Invalid email or password')) {
+          displayError = 'Invalid email or password. If you just redeployed, you may need to create a new account.';
+        }
+        
+        setError(displayError);
         setLoading(false);
       }
     } catch (err) {

@@ -160,8 +160,22 @@ export const userDb = {
   },
 
   findByEmail: (email: string) => {
-    const stmt = db.prepare('SELECT * FROM users WHERE email = ?');
-    return stmt.get(email) as any;
+    // Use case-insensitive email lookup
+    const stmt = db.prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)');
+    const user = stmt.get(email) as any;
+    if (user) {
+      console.log('[Database] User found by email:', email, 'ID:', user.id);
+    } else {
+      console.log('[Database] User not found for email:', email);
+      // Log all users for debugging (without passwords)
+      const allUsersStmt = db.prepare('SELECT id, email, name FROM users');
+      const allUsers = allUsersStmt.all() as Array<{ id: number; email: string; name?: string }>;
+      console.log('[Database] Total users in database:', allUsers.length);
+      if (allUsers.length > 0) {
+        console.log('[Database] Available user emails:', allUsers.map(u => u.email));
+      }
+    }
+    return user;
   },
 
   findById: (id: number) => {

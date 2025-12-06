@@ -847,18 +847,21 @@ export default function ExplainPage() {
     console.log('[Explain Page] Explanation handler registered successfully');
     
     // Also listen for custom events (for pending explanations after navigation)
-    let websocketExplanationHandler: ((event: Event) => void) | null = null;
+    let pendingExplanationHandler: ((event: Event) => void) | null = null;
     if (typeof window !== 'undefined') {
-      websocketExplanationHandler = (event: Event) => {
+      pendingExplanationHandler = (event: Event) => {
+        console.log('[Explain Page] Received pending-explanation custom event');
         const customEvent = event as CustomEvent;
         processExplanation(customEvent.detail);
       };
-      window.addEventListener('websocket-explanation', websocketExplanationHandler);
+      window.addEventListener('pending-explanation', pendingExplanationHandler);
+      console.log('[Explain Page] Registered listener for pending-explanation custom event');
     }
 
     return () => {
-      if (websocketExplanationHandler && typeof window !== 'undefined') {
-        window.removeEventListener('websocket-explanation', websocketExplanationHandler);
+      if (pendingExplanationHandler && typeof window !== 'undefined') {
+        window.removeEventListener('pending-explanation', pendingExplanationHandler);
+        console.log('[Explain Page] Removed listener for pending-explanation custom event');
       }
       client.disconnect();
     };

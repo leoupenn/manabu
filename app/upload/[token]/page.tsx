@@ -5,8 +5,11 @@ import { useParams } from 'next/navigation';
 import Image from 'next/image';
 
 export default function MobileUploadPage() {
+  console.log('[Mobile Upload Page] Component rendered');
   const params = useParams();
   const token = params?.token as string;
+  console.log('[Mobile Upload Page] Params:', params);
+  console.log('[Mobile Upload Page] Token:', token ? `${token.substring(0, 8)}...` : 'MISSING');
   
   const [isUploading, setIsUploading] = useState(false);
   const [status, setStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
@@ -15,23 +18,49 @@ export default function MobileUploadPage() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    console.log('[Mobile Upload Page] useEffect triggered, token:', token);
     // Validate token is present
     if (!token) {
+      console.error('[Mobile Upload Page] No token found in params');
       setStatus('error');
       setErrorMessage('Invalid upload link. Please scan the QR code again.');
+    } else {
+      console.log('[Mobile Upload Page] Token validated');
     }
   }, [token]);
+  
+  useEffect(() => {
+    console.log('[Mobile Upload Page] Component mounted/updated');
+    console.log('[Mobile Upload Page] Current status:', status);
+    console.log('[Mobile Upload Page] Current token:', token ? `${token.substring(0, 8)}...` : 'MISSING');
+  });
 
   const handleCameraClick = () => {
     cameraInputRef.current?.click();
   };
 
   const handleFileInputChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    console.log('[Mobile Upload] ===== FILE INPUT CHANGED =====');
+    console.log('[Mobile Upload] Event:', event);
+    console.log('[Mobile Upload] Token from params:', token);
+    console.log('[Mobile Upload] Files:', event.target.files);
+    
     const file = event.target.files?.[0];
-    if (!file) return;
+    if (!file) {
+      console.log('[Mobile Upload] No file selected');
+      return;
+    }
+
+    console.log('[Mobile Upload] File selected:', {
+      name: file.name,
+      type: file.type,
+      size: file.size,
+      lastModified: file.lastModified
+    });
 
     // Validate file type
     if (!file.type.startsWith('image/')) {
+      console.error('[Mobile Upload] Invalid file type:', file.type);
       setStatus('error');
       setErrorMessage('Please select an image file');
       return;
@@ -39,6 +68,7 @@ export default function MobileUploadPage() {
 
     // Check file size (10MB limit)
     if (file.size > 10 * 1024 * 1024) {
+      console.error('[Mobile Upload] File too large:', file.size);
       setStatus('error');
       setErrorMessage('File size must be less than 10MB');
       return;
@@ -47,7 +77,11 @@ export default function MobileUploadPage() {
     // Show preview
     const reader = new FileReader();
     reader.onloadend = () => {
+      console.log('[Mobile Upload] Preview generated');
       setPreview(reader.result as string);
+    };
+    reader.onerror = (error) => {
+      console.error('[Mobile Upload] FileReader error:', error);
     };
     reader.readAsDataURL(file);
 
@@ -58,8 +92,10 @@ export default function MobileUploadPage() {
     setStatus('uploading');
 
     try {
+      console.log('[Mobile Upload] Creating FormData...');
       const formData = new FormData();
       formData.append('image', file);
+      console.log('[Mobile Upload] FormData created, has image:', formData.has('image'));
 
       // Get API URL
       const apiUrl = 
@@ -79,15 +115,45 @@ export default function MobileUploadPage() {
       // Upload to backend with token (no auth required)
       const uploadUrl = `${backendUrl}/api/upload/token/${token}`;
       
-      console.log('[Mobile Upload] Uploading to:', uploadUrl);
+      console.log('[Mobile Upload] ===== STARTING UPLOAD =====');
+      console.log('[Mobile Upload] Upload URL:', uploadUrl);
+      console.log('[Mobile Upload] Backend URL:', backendUrl);
+      console.log('[Mobile Upload] Token:', token ? `${token.substring(0, 8)}...` : 'MISSING');
+      console.log('[Mobile Upload] Current origin:', typeof window !== 'undefined' ? window.location.origin : 'N/A');
+      console.log('[Mobile Upload] Making fetch request...');
       
+      const fetchStartTime = Date.now();
       const response = await fetch(uploadUrl, {
         method: 'POST',
         body: formData
       });
+      const fetchEndTime = Date.now();
+      
+      console.log('[Mobile Upload] ===== FETCH RESPONSE RECEIVED =====');
+      console.log('[Mobile Upload] Response status:', response.status);
+      console.log('[Mobile Upload] Response statusText:', response.statusText);
+      console.log('[Mobile Upload] Response headers:', Object.fromEntries(response.headers.entries()));
+      console.log('[Mobile Upload] Fetch took:', fetchEndTime - fetchStartTime, 'ms');
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ error: 'Upload failed' }));
+        console.error('[Mobile Upload] ===== UPLOAD FAILED =====');
+        console.error('[Mobile Upload] Status:', response.status);
+        console.error('[Mobile Upload] Status text:', response.statusText);
+        
+        let errorData: any = { error: 'Upload failed' };
+        try {
+          const errorText = await response.text();
+          console.error('[Mobile Upload] Error response text:', errorText);
+          try {
+            errorData = JSON.parse(errorText);
+            console.error('[Mobile Upload] Error data:', errorData);
+          } catch (e) {
+            console.error('[Mobile Upload] Failed to parse error JSON:', e);
+            errorData = { error: errorText || response.statusText };
+          }
+        } catch (e) {
+          console.error('[Mobile Upload] Failed to read error response:', e);
+        }
         
         // Handle specific error codes
         if (errorData.code === 'INVALID_TOKEN') {
@@ -99,8 +165,10 @@ export default function MobileUploadPage() {
         throw new Error(errorData.error || `Upload failed with status ${response.status}`);
       }
 
+      console.log('[Mobile Upload] Response OK, parsing JSON...');
       const data = await response.json();
-      console.log('[Mobile Upload] Upload successful:', data);
+      console.log('[Mobile Upload] ===== UPLOAD SUCCESSFUL =====');
+      console.log('[Mobile Upload] Response data:', data);
       
       setStatus('success');
       setErrorMessage(null);
@@ -111,10 +179,16 @@ export default function MobileUploadPage() {
       }
       
     } catch (error) {
-      console.error('[Mobile Upload] Upload error:', error);
+      console.error('[Mobile Upload] ===== UPLOAD EXCEPTION =====');
+      console.error('[Mobile Upload] Error type:', error instanceof Error ? error.constructor.name : typeof error);
+      console.error('[Mobile Upload] Error message:', error instanceof Error ? error.message : String(error));
+      console.error('[Mobile Upload] Error stack:', error instanceof Error ? error.stack : 'N/A');
+      console.error('[Mobile Upload] Full error object:', error);
+      
       setStatus('error');
       
       if (error instanceof TypeError && error.message.includes('fetch')) {
+        console.error('[Mobile Upload] Network/fetch error detected');
         setErrorMessage('Failed to connect to server. Please check your internet connection.');
       } else if (error instanceof Error) {
         setErrorMessage(error.message);
@@ -122,6 +196,7 @@ export default function MobileUploadPage() {
         setErrorMessage('Failed to upload image. Please try again.');
       }
     } finally {
+      console.log('[Mobile Upload] Upload process finished, setting isUploading to false');
       setIsUploading(false);
     }
   };

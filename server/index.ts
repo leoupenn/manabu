@@ -92,17 +92,61 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+// Middleware to log all requests to upload endpoints
+app.use('/api/upload', (req, res, next) => {
+  console.log('[Upload Middleware] ===== REQUEST INTERCEPTED =====');
+  console.log('[Upload Middleware] Method:', req.method);
+  console.log('[Upload Middleware] URL:', req.url);
+  console.log('[Upload Middleware] Path:', req.path);
+  console.log('[Upload Middleware] Original URL:', req.originalUrl);
+  console.log('[Upload Middleware] Headers:', {
+    'content-type': req.headers['content-type'],
+    'content-length': req.headers['content-length'],
+    'user-agent': req.headers['user-agent'],
+    'origin': req.headers.origin,
+    'referer': req.headers.referer
+  });
+  console.log('[Upload Middleware] Body keys:', Object.keys(req.body || {}));
+  console.log('[Upload Middleware] Query:', req.query);
+  console.log('[Upload Middleware] Params:', req.params);
+  next();
+});
+
 // Configure multer for image uploads
 const upload = multer({
   dest: uploadsDir,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
+    console.log('[Multer] File filter called');
+    console.log('[Multer] File:', {
+      fieldname: file.fieldname,
+      originalname: file.originalname,
+      encoding: file.encoding,
+      mimetype: file.mimetype
+    });
     if (file.mimetype.startsWith('image/')) {
+      console.log('[Multer] File accepted');
       cb(null, true);
     } else {
+      console.error('[Multer] File rejected - not an image:', file.mimetype);
       cb(new Error('Only image files are allowed'));
     }
   }
+});
+
+// Error handler for multer errors
+app.use((error: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (error instanceof multer.MulterError) {
+    console.error('[Multer Error] Multer error:', error.code, error.message);
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({ error: 'File too large. Maximum size is 10MB.' });
+    }
+    return res.status(400).json({ error: `Upload error: ${error.message}` });
+  } else if (error) {
+    console.error('[Upload Error] Other error:', error.message);
+    return res.status(400).json({ error: error.message || 'Upload failed' });
+  }
+  next();
 });
 
 // Image upload endpoint
@@ -229,10 +273,24 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
 
 // Token-based image upload endpoint (for mobile uploads via QR code)
 app.post('/api/upload/token/:token', upload.single('image'), async (req, res) => {
+  console.log('[Upload Token API] ===== TOKEN UPLOAD REQUEST RECEIVED =====');
+  console.log('[Upload Token API] Timestamp:', new Date().toISOString());
+  console.log('[Upload Token API] Request method:', req.method);
+  console.log('[Upload Token API] Request URL:', req.url);
+  console.log('[Upload Token API] Request path:', req.path);
+  console.log('[Upload Token API] Request params:', req.params);
+  console.log('[Upload Token API] Request headers:', {
+    'content-type': req.headers['content-type'],
+    'content-length': req.headers['content-length'],
+    'user-agent': req.headers['user-agent'],
+    'origin': req.headers.origin,
+    'referer': req.headers.referer
+  });
+  
   try {
     const token = typeof req.params.token === 'string' ? req.params.token : req.params.token?.[0];
-    console.log('[Upload Token API] Token-based upload request received');
-    console.log('[Upload Token API] Token:', token ? `${token.substring(0, 8)}...` : 'missing');
+    console.log('[Upload Token API] Token extracted:', token ? `${token.substring(0, 8)}...` : 'missing');
+    console.log('[Upload Token API] Token length:', token?.length || 0);
     
     if (!token) {
       return res.status(400).json({ error: 'Token is required' });
@@ -270,22 +328,49 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
     console.log('[Upload Token API] SessionId type:', typeof sessionId);
     console.log('[Upload Token API] SessionId length:', sessionId.length);
     
+    console.log('[Upload Token API] Checking for file in request...');
+    console.log('[Upload Token API] req.file:', req.file ? {
+      fieldname: req.file.fieldname,
+      originalname: req.file.originalname,
+      encoding: req.file.encoding,
+      mimetype: req.file.mimetype,
+      size: req.file.size,
+      filename: req.file.filename
+    } : 'null');
+    console.log('[Upload Token API] req.files:', req.files);
+    console.log('[Upload Token API] req.body:', Object.keys(req.body || {}));
+    
     if (!req.file) {
-      console.error('[Upload Token API] No file in request');
+      console.error('[Upload Token API] ===== NO FILE IN REQUEST =====');
+      console.error('[Upload Token API] This usually means multer failed to parse the form data');
       return res.status(400).json({ error: 'No image file provided' });
     }
 
     const filePath = req.file.path;
     const fileUrl = `/uploads/${req.file.filename}`;
     
-    console.log('[Upload Token API] File uploaded successfully:', fileUrl);
+    console.log('[Upload Token API] ===== FILE RECEIVED =====');
+    console.log('[Upload Token API] File path:', filePath);
+    console.log('[Upload Token API] File URL:', fileUrl);
+    console.log('[Upload Token API] File size:', req.file.size, 'bytes');
+    console.log('[Upload Token API] File type:', req.file.mimetype);
+    
+    // Consume the token now that we've validated it and received the file
+    // This ensures single-use semantics: once an upload attempt is made with a valid token and file,
+    // the token is consumed regardless of whether the socket connection succeeds or fails
+    validateAndConsumeToken(token);
+    console.log('[Upload Token API] Token consumed (upload attempt made with valid token and file)');
     
     // Get WebSocket server instance
     const io = (global as any).ioInstance;
     
     if (!io) {
       console.error('[Upload Token API] WebSocket server not available');
-      return res.status(500).json({ error: 'Server error: WebSocket not available' });
+      // Token already consumed above, so user will need to scan QR code again
+      return res.status(500).json({ 
+        error: 'Server error: WebSocket not available. Please scan the QR code again.',
+        code: 'WS_NOT_AVAILABLE'
+      });
     }
     
     // Send image to the WebSocket session
@@ -315,8 +400,9 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
         console.error('[Upload Token API] CRITICAL: Socket ID mismatch!');
         console.error('[Upload Token API] Expected sessionId from token:', sessionId);
         console.error('[Upload Token API] Actual socket.id:', socket.id);
+        // Token already consumed above, so user will need to scan QR code again
         return res.status(500).json({ 
-          error: 'Socket mismatch error. Please try again.',
+          error: 'Socket mismatch error. Please scan the QR code again.',
           code: 'SOCKET_MISMATCH'
         });
       }
@@ -343,9 +429,8 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
       console.log('[Upload Token API] Image-upload event emitted successfully');
       console.log('[Upload Token API] Waiting for WebSocket handler to process and send explanation back...');
       
-      // Only consume token after successful upload and socket emission
-      validateAndConsumeToken(token);
-      console.log('[Upload Token API] Token consumed after successful upload');
+      // Token was already consumed above after file validation
+      // This ensures single-use semantics even if socket operations fail
       
       res.json({
         success: true,
@@ -427,22 +512,26 @@ app.post('/api/auth/register', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   console.log('[Server] POST /api/auth/login received');
-  console.log('[Server] Request origin:', req.headers.origin);
-  console.log('[Server] Request method:', req.method);
-  console.log('[Server] Request body:', { email: req.body?.email, hasPassword: !!req.body?.password });
+  console.log('[Auth API] ===== LOGIN REQUEST =====');
+  console.log('[Auth API] Request origin:', req.headers.origin);
+  console.log('[Auth API] Request method:', req.method);
+  console.log('[Auth API] Email provided:', req.body?.email ? req.body.email.substring(0, 10) + '...' : 'missing');
+  console.log('[Auth API] Password provided:', req.body?.password ? 'yes (length: ' + req.body.password.length + ')' : 'missing');
   
   try {
     const { email, password } = req.body;
     
     if (!email || !password) {
-      console.log('[Server] Missing email or password');
+      console.log('[Auth API] Missing email or password');
       return res.status(400).json({
         success: false,
         error: 'Email and password are required'
       });
     }
     
+    console.log('[Auth API] Calling loginUser...');
     const result = await loginUser(email, password);
+    console.log('[Auth API] Login result:', { success: result.success, hasUser: !!result.user, hasToken: !!result.token, error: result.error });
     
     if (result.success) {
       res.json({
