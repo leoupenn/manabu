@@ -60,20 +60,47 @@ export default function ExplainPage() {
   // Check authentication on mount and listen for login events
   useEffect(() => {
     const refreshUser = async () => {
-      const currentUser = await getCurrentUser();
-      if (!currentUser) {
-        console.log('[Explain Page] User not authenticated, redirecting to login');
-        router.push('/login');
-      } else {
-        console.log('[Explain Page] User authenticated:', currentUser.email);
-        setUser(currentUser);
-        userRef.current = currentUser; // Update ref as well
-        
-        // Load preferences
-        const prefs = await getUserPreferences();
-        setPreferences(prefs);
-        preferencesRef.current = prefs;
-        console.log('[Explain Page] Preferences loaded:', prefs);
+      try {
+        const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+        if (!token) {
+          console.log('[Explain Page] No auth token found, redirecting to login');
+          router.push('/login');
+          return;
+        }
+
+        console.log('[Explain Page] Token found, checking authentication...');
+        const currentUser = await getCurrentUser();
+        if (!currentUser) {
+          console.log('[Explain Page] User not authenticated (token may be invalid), redirecting to login');
+          // Clear invalid token
+          if (typeof window !== 'undefined') {
+            localStorage.removeItem('auth_token');
+          }
+          router.push('/login');
+        } else {
+          console.log('[Explain Page] User authenticated:', currentUser.email);
+          setUser(currentUser);
+          userRef.current = currentUser; // Update ref as well
+          
+          // Load preferences (don't block on failure)
+          try {
+            const prefs = await getUserPreferences();
+            setPreferences(prefs);
+            preferencesRef.current = prefs;
+            console.log('[Explain Page] Preferences loaded:', prefs);
+          } catch (prefError) {
+            console.warn('[Explain Page] Failed to load preferences, using defaults:', prefError);
+            // Continue with default preferences
+          }
+        }
+      } catch (error) {
+        console.error('[Explain Page] Error checking authentication:', error);
+        // Don't redirect on error - might be a network issue
+        // Only redirect if we're sure there's no token
+        const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+        if (!token) {
+          router.push('/login');
+        }
       }
     };
 

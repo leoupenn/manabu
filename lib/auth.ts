@@ -188,6 +188,14 @@ export async function register(email: string, password: string, name?: string): 
 }
 
 export async function login(email: string, password: string): Promise<AuthResponse> {
+  // Validate inputs before making request
+  if (!email || !password) {
+    return {
+      success: false,
+      error: 'Email and password are required'
+    };
+  }
+
   try {
     const apiUrl = getApiBaseUrl();
     const fullUrl = `${apiUrl}/api/auth/login`;
@@ -213,16 +221,24 @@ export async function login(email: string, password: string): Promise<AuthRespon
     console.log('[Auth Client] Response headers:', Object.fromEntries(response.headers.entries()));
     
     if (!response.ok) {
-      let errorText = '';
+      let errorData: any = {};
       try {
-        errorText = await response.text();
-        console.error('[Auth Client] Login failed:', response.status, errorText);
+        const errorText = await response.text();
+        try {
+          errorData = JSON.parse(errorText);
+        } catch {
+          errorData = { error: errorText || response.statusText };
+        }
+        console.error('[Auth Client] Login failed:', response.status, errorData);
       } catch (e) {
         console.error('[Auth Client] Login failed:', response.status);
+        errorData = { error: response.statusText || 'Login failed' };
       }
+      
+      // Return the error from the server if available, otherwise generic message
       return {
         success: false,
-        error: `Login failed: ${response.status} ${errorText || response.statusText}`
+        error: errorData.error || `Login failed: ${response.status} ${response.statusText}`
       };
     }
 
@@ -285,6 +301,12 @@ export async function getCurrentUser(): Promise<User | null> {
       try {
         errorText = await response.text();
         console.error('[Auth Client] Auth check failed:', response.status, response.statusText, errorText);
+        
+        // Only log as "Login failed" if it's actually a login endpoint
+        // This is an auth check, not a login attempt
+        if (!response.url.includes('/api/auth/me')) {
+          console.error('[Auth Client] Unexpected error during auth check');
+        }
       } catch (e) {
         console.error('[Auth Client] Auth check failed:', response.status, response.statusText);
       }
