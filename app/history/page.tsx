@@ -274,9 +274,9 @@ export default function HistoryPage() {
 
   if (loading && !selectedSession) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-100/30 p-8">
+      <div className="min-h-screen bg-gray-50 p-8">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center text-slate-600">Loading...</div>
+          <div className="text-center text-gray-600">Loading...</div>
         </div>
       </div>
     );
@@ -284,23 +284,23 @@ export default function HistoryPage() {
 
   if (selectedSession) {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-100/30 p-8">
+    <div className="min-h-screen bg-gray-50 p-8">
       <div className="max-w-7xl mx-auto">
-            <div className="mb-6 flex items-center justify-between card animate-slide-up">
+            <div className="mb-6 flex items-center justify-between bg-white rounded-2xl shadow-soft p-6 hover:shadow-soft-lg transition-shadow duration-300 animate-slide-up">
               <div>
-                <h2 className="text-2xl font-semibold text-slate-900">{selectedSession.title || 'Untitled Session'}</h2>
-              <p className="text-sm text-slate-500 mt-1">{formatDate(selectedSession.created_at)}</p>
+                <h2 className="text-2xl font-semibold text-gray-900">{selectedSession.title || 'Untitled Session'}</h2>
+              <p className="text-sm text-gray-500 mt-1">{formatDate(selectedSession.created_at)}</p>
               </div>
               <div className="flex gap-3">
                 <button
                   onClick={() => setSelectedSession(null)}
-                  className="btn-outline"
+                  className="border-2 border-blue-600 text-blue-600 px-6 py-3 rounded-xl font-medium hover:bg-blue-600 hover:text-white transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                 >
                   Back
                 </button>
                 <button
                   onClick={() => handleDeleteSession(selectedSession.id)}
-                  className="px-6 py-3 bg-secondary text-white rounded-xl font-medium shadow-soft hover:bg-secondary-dark hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
+                  className="px-6 py-3 bg-red-600 text-white rounded-xl font-medium shadow-soft hover:bg-red-700 hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                 >
                   Delete
                 </button>
@@ -308,15 +308,15 @@ export default function HistoryPage() {
             </div>
 
           {selectedSession.initialProblem && (
-            <div className="mb-6 p-6 bg-primary/10 rounded-xl border-l-4 border-primary card animate-slide-up">
-              <p className="font-semibold text-primary-dark mb-3">Initial Problem:</p>
+            <div className="mb-6 p-6 bg-white rounded-xl border-l-4 border-blue-500 shadow-soft hover:shadow-soft-lg transition-shadow duration-300 animate-slide-up">
+              <p className="font-semibold text-blue-900 mb-3">Initial Problem:</p>
               {selectedSession.initialProblem.startsWith('http://') || 
                selectedSession.initialProblem.startsWith('https://') || 
                selectedSession.initialProblem.startsWith('/uploads/') ? (
                 // Display as image
                 imageLoadErrors.has(selectedSession.id) ? (
                   // Image failed to load, show as text
-                  <div className="text-blue-800 whitespace-pre-wrap">
+                  <div className="text-gray-900 whitespace-pre-wrap">
                     <TextWithLaTeX text={selectedSession.initialProblem} />
                   </div>
                 ) : (
@@ -344,9 +344,9 @@ export default function HistoryPage() {
             </div>
           )}
           {selectedSession.question && !selectedSession.initialProblem && (
-            <div className="mb-6 p-6 bg-primary/10 rounded-xl card animate-slide-up">
-              <p className="font-semibold text-primary-dark mb-2">Question:</p>
-              <p className="text-slate-700">{selectedSession.question}</p>
+            <div className="mb-6 p-6 bg-white rounded-xl shadow-soft hover:shadow-soft-lg transition-shadow duration-300 animate-slide-up">
+              <p className="font-semibold text-blue-900 mb-2">Question:</p>
+              <p className="text-gray-900">{selectedSession.question}</p>
             </div>
           )}
 
@@ -367,7 +367,7 @@ export default function HistoryPage() {
                     </button>
                     
                     <div className="flex items-center gap-4">
-                      <span className="text-sm text-slate-600 font-medium">
+                      <span className="text-sm text-gray-600 font-medium">
                         Page {currentPageIndex + 1} of {selectedSession.pages.length}
                       </span>
                       
@@ -379,8 +379,8 @@ export default function HistoryPage() {
                             onClick={() => goToPage(index)}
                             className={`h-2 rounded-full transition-all duration-200 ${
                               index === currentPageIndex 
-                                ? 'bg-primary w-8' 
-                                : 'bg-slate-300 hover:bg-primary/50 w-2'
+                                ? 'bg-blue-500 w-8' 
+                                : 'bg-gray-300 hover:bg-blue-300 w-2'
                             }`}
                             title={`Go to page ${index + 1}`}
                           />
@@ -391,7 +391,7 @@ export default function HistoryPage() {
                     <button
                       onClick={goToNextPage}
                       disabled={currentPageIndex === selectedSession.pages.length - 1}
-                      className="px-4 py-2 bg-white text-slate-700 rounded-xl hover:bg-primary/10 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-all duration-200 flex items-center gap-2 border-2 border-slate-200 hover:border-primary disabled:hover:border-slate-200"
+                      className="px-4 py-2 bg-white text-gray-900 rounded-xl hover:bg-blue-50 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed transition-all duration-200 flex items-center gap-2 border-2 border-gray-200 hover:border-blue-600 disabled:hover:border-gray-200"
                     >
                       Next
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -403,11 +403,11 @@ export default function HistoryPage() {
 
                 {/* Current Page Display */}
                 {selectedSession.pages[currentPageIndex] && (
-                  <div className="card animate-slide-up">
+                  <div className="bg-white rounded-2xl shadow-soft p-6 hover:shadow-soft-lg transition-shadow duration-300 animate-slide-up">
                     <div className="mb-4 flex items-center justify-between">
                       <div>
                         {selectedSession.pages[currentPageIndex].question && (
-                          <div className="mb-2 text-lg font-semibold text-gray-700">
+                          <div className="mb-2 text-lg font-semibold text-gray-900">
                             Q: {selectedSession.pages[currentPageIndex].question}
                           </div>
                         )}
@@ -420,7 +420,7 @@ export default function HistoryPage() {
                     </div>
                     
                     <div className="prose max-w-none">
-                      <TextWithLaTeX text={selectedSession.pages[currentPageIndex].explanation} className="text-gray-800" />
+                      <TextWithLaTeX text={selectedSession.pages[currentPageIndex].explanation} className="text-gray-900" />
                     </div>
                     
                     {selectedSession.pages[currentPageIndex].roughJSData && (
@@ -441,20 +441,20 @@ export default function HistoryPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-100/30 p-8">
+    <div className="min-h-screen bg-gray-50 p-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8 flex items-center justify-between animate-slide-down">
           <div>
-            <h1 className="text-4xl font-bold text-slate-900">History</h1>
+            <h1 className="text-4xl font-bold text-gray-900">History</h1>
             {/* Breadcrumbs */}
-            <div className="mt-3 flex items-center gap-2 text-sm text-slate-600">
+            <div className="mt-3 flex items-center gap-2 text-sm text-gray-600">
               {breadcrumbs.map((crumb, index) => (
                 <span key={index} className="flex items-center gap-2">
-                  {index > 0 && <span className="text-slate-400">/</span>}
+                  {index > 0 && <span className="text-gray-400">/</span>}
                   <button
                     onClick={() => setCurrentFolderId(crumb.id)}
-                    className="hover:text-primary transition-colors font-medium"
+                    className="hover:text-blue-600 transition-colors font-medium"
                   >
                     {crumb.name}
                   </button>
@@ -467,7 +467,7 @@ export default function HistoryPage() {
             <div className="flex items-center gap-2 bg-white rounded-xl p-1 shadow-soft">
               <button
                 onClick={() => setViewMode('details')}
-                className={`px-3 py-1 rounded-lg transition-all duration-200 ${viewMode === 'details' ? 'bg-primary text-white shadow-soft' : 'text-slate-600 hover:bg-slate-100'}`}
+                className={`px-3 py-1 rounded-lg transition-all duration-200 ${viewMode === 'details' ? 'bg-blue-600 text-white shadow-soft' : 'text-gray-600 hover:bg-gray-100'}`}
                 title="Details View"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -476,7 +476,7 @@ export default function HistoryPage() {
               </button>
               <button
                 onClick={() => setViewMode('icons')}
-                className={`px-3 py-1 rounded-lg transition-all duration-200 ${viewMode === 'icons' ? 'bg-primary text-white shadow-soft' : 'text-slate-600 hover:bg-slate-100'}`}
+                className={`px-3 py-1 rounded-lg transition-all duration-200 ${viewMode === 'icons' ? 'bg-blue-600 text-white shadow-soft' : 'text-gray-600 hover:bg-gray-100'}`}
                 title="Icons View"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -493,7 +493,7 @@ export default function HistoryPage() {
                 setShowCreateFolder(true);
               }}
               disabled={loading}
-              className="px-4 py-2 bg-primary/10 text-primary-dark rounded-xl hover:bg-primary/20 active:bg-primary/30 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium cursor-pointer"
+              className="px-4 py-2 bg-blue-100 text-blue-700 rounded-xl hover:bg-blue-200 active:bg-blue-300 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium cursor-pointer"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -502,7 +502,7 @@ export default function HistoryPage() {
             </button>
                 <Link
                   href="/explain"
-              className="btn-primary"
+              className="bg-blue-600 text-white px-6 py-3 rounded-xl font-medium shadow-soft hover:bg-blue-700 hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
             >
               New Session
             </Link>
@@ -512,7 +512,7 @@ export default function HistoryPage() {
         {/* Create Folder Modal */}
         {showCreateFolder && (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in">
-            <div className="card max-w-md w-full mx-4 animate-scale-in">
+            <div className="bg-white rounded-2xl shadow-soft p-6 max-w-md w-full mx-4 hover:shadow-soft-lg transition-shadow duration-300 animate-scale-in">
               <h2 className="text-xl font-semibold mb-4">Create New Folder</h2>
               <input
                 type="text"
@@ -533,13 +533,13 @@ export default function HistoryPage() {
                     setShowCreateFolder(false);
                     setNewFolderName('');
                   }}
-                  className="btn-outline"
+                  className="border-2 border-blue-600 text-blue-600 px-6 py-3 rounded-xl font-medium hover:bg-blue-600 hover:text-white transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleCreateFolder}
-                  className="btn-primary"
+                  className="bg-blue-600 text-white px-6 py-3 rounded-xl font-medium shadow-soft hover:bg-blue-700 hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                 >
                   Create
                 </button>
@@ -550,18 +550,18 @@ export default function HistoryPage() {
 
         {/* Content */}
         {sessions.length === 0 && folders.length === 0 ? (
-          <div className="card p-12 text-center animate-fade-in">
-            <p className="text-slate-600 text-xl font-medium mb-6">No items yet</p>
+          <div className="bg-white rounded-2xl shadow-soft p-12 text-center hover:shadow-soft-lg transition-shadow duration-300 animate-fade-in">
+            <p className="text-gray-600 text-xl font-medium mb-6">No items yet</p>
             <div className="mt-6 flex flex-wrap gap-4 justify-center">
               <button
                 onClick={() => setShowCreateFolder(true)}
-                className="btn-outline"
+                className="border-2 border-blue-600 text-blue-600 px-6 py-3 rounded-xl font-medium hover:bg-blue-600 hover:text-white transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
               >
                 Create Folder
               </button>
               <Link
                 href="/explain"
-                className="btn-primary"
+                className="bg-blue-600 text-white px-6 py-3 rounded-xl font-medium shadow-soft hover:bg-blue-700 hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                 >
                   Start a new session
                 </Link>
@@ -651,7 +651,7 @@ export default function HistoryPage() {
                         {session.title || 'Untitled Session'}
                       </h3>
                       {session.domain && (
-                        <span className="inline-block px-3 py-1 text-xs font-semibold text-primary-dark bg-primary/20 rounded-full mb-2">
+                        <span className="inline-block px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-100 rounded-full mb-2">
                           {session.domain}
                         </span>
                       )}
@@ -689,13 +689,13 @@ export default function HistoryPage() {
                     <div className="flex gap-3 ml-4">
                       <button
                         onClick={() => handleViewSession(session.id)}
-                        className="btn-primary"
+                        className="bg-blue-600 text-white px-4 py-2 rounded-xl font-medium shadow-soft hover:bg-blue-700 hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                       >
                         View
                       </button>
                       <button
                         onClick={() => handleDeleteSession(session.id)}
-                        className="px-4 py-2 bg-secondary text-white rounded-xl font-medium shadow-soft hover:bg-secondary-dark hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
+                        className="px-4 py-2 bg-red-600 text-white rounded-xl font-medium shadow-soft hover:bg-red-700 hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                       >
                         Delete
                       </button>
@@ -828,7 +828,7 @@ export default function HistoryPage() {
                         {session.title || 'Untitled Session'}
                       </h3>
                       {session.domain && (
-                        <span className="inline-block px-2 py-0.5 text-xs font-semibold text-primary-dark bg-primary/20 rounded-full mb-1">
+                        <span className="inline-block px-2 py-0.5 text-xs font-semibold text-blue-700 bg-blue-100 rounded-full mb-1">
                           {session.domain}
                         </span>
                       )}
@@ -844,13 +844,13 @@ export default function HistoryPage() {
                       <div className="flex gap-2">
                         <button
                           onClick={() => handleViewSession(session.id)}
-                          className="px-3 py-1.5 text-xs bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors font-medium"
+                          className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
                         >
                           View
                         </button>
                         <button
                           onClick={() => handleDeleteSession(session.id)}
-                          className="px-3 py-1.5 text-xs bg-secondary text-white rounded-lg hover:bg-secondary-dark transition-colors font-medium"
+                          className="px-3 py-1.5 text-xs bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium"
                         >
                           Delete
                         </button>
@@ -866,7 +866,7 @@ export default function HistoryPage() {
         {/* Edit Folder Modal */}
         {editingFolder && (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in">
-            <div className="card max-w-md w-full mx-4 animate-scale-in">
+            <div className="bg-white rounded-2xl shadow-soft p-6 max-w-md w-full mx-4 hover:shadow-soft-lg transition-shadow duration-300 animate-scale-in">
               <h2 className="text-xl font-semibold mb-4">Edit Folder</h2>
               <input
                 type="text"
@@ -898,7 +898,7 @@ export default function HistoryPage() {
                 />
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="btn-outline"
+                  className="border-2 border-blue-600 text-blue-600 px-6 py-3 rounded-xl font-medium hover:bg-blue-600 hover:text-white transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                 >
                   {editingFolder.iconImageUrl ? 'Change Image' : 'Upload Image'}
                 </button>
@@ -906,13 +906,13 @@ export default function HistoryPage() {
               <div className="flex gap-3 justify-end">
                 <button
                   onClick={() => setEditingFolder(null)}
-                  className="btn-outline"
+                  className="border-2 border-blue-600 text-blue-600 px-6 py-3 rounded-xl font-medium hover:bg-blue-600 hover:text-white transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={() => handleUpdateFolder(editingFolder, { name: editingFolder.name })}
-                  className="btn-primary"
+                  className="bg-blue-600 text-white px-6 py-3 rounded-xl font-medium shadow-soft hover:bg-blue-700 hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                 >
                   Save
                 </button>
@@ -924,7 +924,7 @@ export default function HistoryPage() {
         {/* Drop Zone for Root */}
         {draggedItem && (
           <div
-            className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-primary text-white px-6 py-3 rounded-xl shadow-soft-lg z-40 animate-slide-up font-medium"
+            className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-blue-600 text-white px-6 py-3 rounded-xl shadow-soft-lg z-40 animate-slide-up font-medium"
             onDragOver={handleDragOver}
             onDrop={(e) => handleDrop(e, undefined)}
           >

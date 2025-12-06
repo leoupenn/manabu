@@ -556,12 +556,19 @@ export function setupWebSocket(io: SocketIOServer) {
 
     // Handle image upload for problem solving
     socket.on('image-upload', async (imageData: { url: string; filename: string }) => {
-      console.log('[image-upload] Event received on socket:', sessionId);
+      // Capture the socket reference to ensure we emit to the correct socket
+      const targetSocket = socket;
+      const targetSessionId = sessionId;
+      
+      console.log('[image-upload] Event received on socket:', targetSessionId);
       console.log('[image-upload] Event data:', imageData);
-      console.log('[image-upload] Socket connected:', socket.connected);
-      const session = sessions.get(sessionId);
+      console.log('[image-upload] Socket connected:', targetSocket.connected);
+      console.log('[image-upload] Socket ID:', targetSocket.id);
+      console.log('[image-upload] Target session ID:', targetSessionId);
+      
+      const session = sessions.get(targetSessionId);
       if (!session) {
-        console.error('[image-upload] No session found for sessionId:', sessionId);
+        console.error('[image-upload] No session found for sessionId:', targetSessionId);
         console.error('[image-upload] Available sessions:', Array.from(sessions.keys()));
         return;
       }
@@ -655,13 +662,29 @@ export function setupWebSocket(io: SocketIOServer) {
           problem: response.problem // Include problem text for history
         };
         
-        console.log('[image-upload] Emitting explanation to socket:', sessionId);
+        // Ensure we're emitting to the correct socket (the one that received the image-upload)
+        console.log('[image-upload] Emitting explanation to socket:', targetSessionId);
+        console.log('[image-upload] Target socket ID:', targetSocket.id);
+        console.log('[image-upload] Target socket connected:', targetSocket.connected);
         console.log('[image-upload] Explanation text length:', explanationText.length);
-        console.log('[image-upload] Socket connected:', socket.connected);
-        console.log('[image-upload] Socket ID:', socket.id);
+        console.log('[image-upload] Verifying socket match - targetSessionId:', targetSessionId, 'targetSocket.id:', targetSocket.id);
         
-        socket.emit('explanation', explanationPayload);
-        console.log('[image-upload] Explanation event emitted successfully');
+        // Double-check that we're using the correct socket
+        if (targetSocket.id !== targetSessionId) {
+          console.error('[image-upload] WARNING: Socket ID mismatch! targetSessionId:', targetSessionId, 'targetSocket.id:', targetSocket.id);
+          // Try to find the correct socket
+          const correctSocket = io.sockets.sockets.get(targetSessionId);
+          if (correctSocket && correctSocket.connected) {
+            console.log('[image-upload] Found correct socket, using it instead');
+            correctSocket.emit('explanation', explanationPayload);
+          } else {
+            console.error('[image-upload] Correct socket not found, using original socket');
+            targetSocket.emit('explanation', explanationPayload);
+          }
+        } else {
+          targetSocket.emit('explanation', explanationPayload);
+        }
+        console.log('[image-upload] Explanation event emitted successfully to socket:', targetSessionId);
         
         // Stream audio with proper timing (only if we have audio and audio is enabled)
         console.log('[image-upload] Checking audio buffer, length:', fullAudioBuffer.length);

@@ -294,18 +294,32 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
     }
     
     if (socket && socket.connected) {
+      // Verify the socket ID matches the sessionId from the token
+      if (socket.id !== sessionId && socket.id.toLowerCase() !== sessionId.toLowerCase()) {
+        console.error('[Upload Token API] CRITICAL: Socket ID mismatch!');
+        console.error('[Upload Token API] Expected sessionId from token:', sessionId);
+        console.error('[Upload Token API] Actual socket.id:', socket.id);
+        return res.status(500).json({ 
+          error: 'Socket mismatch error. Please try again.',
+          code: 'SOCKET_MISMATCH'
+        });
+      }
+      
+      console.log('[Upload Token API] Verified socket match - sessionId:', sessionId, 'socket.id:', socket.id);
       console.log('[Upload Token API] Sending image to WebSocket session:', socket.id);
       console.log('[Upload Token API] Image URL:', fileUrl);
       console.log('[Upload Token API] Filename:', req.file.filename);
       
       // Emit the image-upload event to trigger processing
+      // This will be handled by the socket.on('image-upload') handler in websocket.ts
+      // The explanation will be sent back to THIS specific socket (the computer)
       socket.emit('image-upload', {
         url: fileUrl,
         filename: req.file.filename
       });
       
       console.log('[Upload Token API] Image sent to WebSocket session successfully');
-      console.log('[Upload Token API] Server will now process the image and send explanation back');
+      console.log('[Upload Token API] Server will now process the image and send explanation back to socket:', socket.id);
       
       res.json({
         success: true,
