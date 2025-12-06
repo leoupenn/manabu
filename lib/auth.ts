@@ -3,20 +3,22 @@
 // Get API URL - use environment variable, or construct from current origin, or fallback to localhost
 function getApiBaseUrl(): string {
   // In Next.js, NEXT_PUBLIC_* env vars are embedded at build time
-  // They should be available in the browser, but let's check all possible sources
+  // Check multiple sources for the environment variable
   const envApiUrl = 
     process.env.NEXT_PUBLIC_API_URL || 
-    (typeof window !== 'undefined' && (window as any).__NEXT_DATA__?.env?.NEXT_PUBLIC_API_URL);
+    (typeof window !== 'undefined' && (window as any).__NEXT_DATA__?.env?.NEXT_PUBLIC_API_URL) ||
+    (typeof window !== 'undefined' && (window as any).__ENV__?.NEXT_PUBLIC_API_URL);
   
   console.log('[API URL Debug]', {
-    'process.env.NEXT_PUBLIC_API_URL': process.env.NEXT_PUBLIC_API_URL,
+    'process.env.NEXT_PUBLIC_API_URL': process.env.NEXT_PUBLIC_API_URL || 'NOT SET',
+    'window.__NEXT_DATA__.env': typeof window !== 'undefined' ? (window as any).__NEXT_DATA__?.env : 'N/A',
     'window location': typeof window !== 'undefined' ? window.location.origin : 'N/A',
-    'final envApiUrl': envApiUrl
+    'final envApiUrl': envApiUrl || 'NOT FOUND'
   });
   
-  if (envApiUrl) {
+  if (envApiUrl && envApiUrl.trim()) {
     // Ensure it doesn't have a trailing slash
-    const cleanUrl = envApiUrl.replace(/\/$/, '');
+    const cleanUrl = envApiUrl.trim().replace(/\/$/, '');
     console.log('[API URL] Using NEXT_PUBLIC_API_URL:', cleanUrl);
     return cleanUrl;
   }
@@ -31,15 +33,21 @@ function getApiBaseUrl(): string {
       return 'http://localhost:3001';
     }
     
-    // For production, NEXT_PUBLIC_API_URL MUST be set in Vercel
-    // If not set, this is a configuration error
-    const errorMsg = '[API URL] ERROR: NEXT_PUBLIC_API_URL is not set! Please configure it in Vercel environment variables. Current origin: ' + origin;
-    console.error(errorMsg);
+    // For production, we need the backend URL
+    // Since NEXT_PUBLIC_API_URL is not set, we'll try to construct it
+    // This is a fallback - the env var should be set properly
+    console.error('[API URL] WARNING: NEXT_PUBLIC_API_URL is not set!');
+    console.error('[API URL] This will cause 405 errors because requests will go to Vercel instead of your backend.');
+    console.error('[API URL] Please set NEXT_PUBLIC_API_URL in Vercel environment variables and redeploy.');
+    console.error('[API URL] Current origin:', origin);
     
-    // Don't throw - instead show a user-friendly error
-    // The error will be caught and shown in the UI
-    console.error('[API URL] Falling back to same origin (this will likely cause 405 errors):', origin);
-    return origin; // Temporary fallback for debugging
+    // Show alert to user
+    if (typeof window !== 'undefined') {
+      alert('Configuration Error: Backend API URL is not configured. Please contact support. Check browser console for details.');
+    }
+    
+    // Return origin as fallback (will cause 405, but at least we can see the error)
+    return origin;
   }
   
   // Server-side fallback
