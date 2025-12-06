@@ -238,6 +238,7 @@ export function setupWebSocket(io: SocketIOServer) {
 
     // Send session ID to client immediately on connection
     socket.emit('session-id', { sessionId });
+    console.log(`[WebSocket] Sent session ID to client: ${sessionId}`);
     
     // Also handle explicit request for session ID (in case client needs to re-request)
     socket.on('get-session-id', () => {
@@ -836,9 +837,11 @@ export function setupWebSocket(io: SocketIOServer) {
 
     // Handle upload token generation request
     socket.on('generate-upload-token', () => {
+      console.log(`[WebSocket] Token generation requested for session ${sessionId}`);
       const token = createUploadToken(sessionId);
+      console.log(`[WebSocket] Generated token: ${token.substring(0, 8)}... (length: ${token.length})`);
       socket.emit('upload-token-generated', { token });
-      console.log(`[WebSocket] Generated upload token for session ${sessionId}`);
+      console.log(`[WebSocket] Sent upload-token-generated event to session ${sessionId}`);
     });
 
     socket.on('disconnect', () => {

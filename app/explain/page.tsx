@@ -70,6 +70,14 @@ export default function ExplainPage() {
     pagesRef.current = pages;
   }, [pages]);
 
+  // Request upload token when we have a session ID but no token
+  useEffect(() => {
+    if (websocketSessionId && !uploadToken && wsClientRef.current?.isConnected()) {
+      console.log('[Explain Page] Session ID available but no token, requesting token');
+      wsClientRef.current.emit('generate-upload-token');
+    }
+  }, [websocketSessionId, uploadToken]);
+
   // Check authentication on mount and listen for login events
   useEffect(() => {
     const refreshUser = async () => {
@@ -173,9 +181,8 @@ export default function ExplainPage() {
       console.log('[Explain Page] WebSocket connected');
       
       // Request socket ID from server
+      // The server will automatically send session-id, but we can also request it explicitly
       client.emit('get-session-id');
-      
-      // Don't request token yet - wait for session-id to be received first
       
       // Check if there's an uploaded image from the upload page
       const uploadedImageStr = sessionStorage.getItem('uploadedImage');
@@ -211,15 +218,26 @@ export default function ExplainPage() {
       
       // Now that we have the session ID, request upload token
       console.log('[Explain Page] Requesting upload token after receiving session ID');
-      client.emit('generate-upload-token');
+      if (client.isConnected()) {
+        client.emit('generate-upload-token');
+      } else {
+        console.error('[Explain Page] Cannot request token - WebSocket not connected');
+      }
     });
 
     // Listen for upload token from server
+    // Set up this handler BEFORE requesting the token to avoid race conditions
     client.on('upload-token-generated', (data: unknown) => {
       const tokenData = data as { token: string };
-      console.log('[Explain Page] Received upload token:', tokenData.token ? `${tokenData.token.substring(0, 8)}...` : 'missing');
+      if (!tokenData || !tokenData.token) {
+        console.error('[Explain Page] Received invalid token data:', tokenData);
+        return;
+      }
+      console.log('[Explain Page] Received upload token:', tokenData.token.substring(0, 8) + '...');
+      console.log('[Explain Page] Full token length:', tokenData.token.length);
       uploadTokenRef.current = tokenData.token;
       setUploadToken(tokenData.token);
+      console.log('[Explain Page] Token stored in state and ref');
     });
 
     client.on('disconnect', () => {
@@ -1120,10 +1138,17 @@ export default function ExplainPage() {
                   const token = uploadToken || uploadTokenRef.current;
                   
                   if (!token) {
+                    // If no token, try requesting it again
+                    const client = wsClientRef.current;
+                    if (client && client.isConnected() && websocketSessionId) {
+                      console.log('[Explain Page] No token available, requesting new token');
+                      client.emit('generate-upload-token');
+                    }
                     return (
                       <div className="text-center p-4">
                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto mb-2"></div>
                         <p className="text-sm text-gray-600">Generating upload link...</p>
+                        <p className="text-xs text-gray-400 mt-1">Session ID: {websocketSessionId ? websocketSessionId.substring(0, 8) + '...' : 'none'}</p>
                       </div>
                     );
                   }

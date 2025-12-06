@@ -243,6 +243,7 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
     
     if (!sessionId) {
       console.error('[Upload Token API] Invalid or expired token');
+      console.log('[Upload Token API] Token provided:', token ? `${token.substring(0, 8)}...` : 'missing');
       return res.status(401).json({ 
         error: 'Invalid or expired upload link. Please scan the QR code again.',
         code: 'INVALID_TOKEN'
@@ -250,6 +251,8 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
     }
     
     console.log('[Upload Token API] Token validated, sessionId:', sessionId);
+    console.log('[Upload Token API] SessionId type:', typeof sessionId);
+    console.log('[Upload Token API] SessionId length:', sessionId.length);
     
     if (!req.file) {
       console.error('[Upload Token API] No file in request');
@@ -270,12 +273,18 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
     }
     
     // Send image to the WebSocket session
+    console.log('[Upload Token API] Looking for socket with sessionId:', sessionId);
+    console.log('[Upload Token API] Total sockets available:', io.sockets.sockets.size);
+    
     let socket = io.sockets.sockets.get(sessionId);
     
-    // If exact match not found, try case-insensitive match
-    if (!socket || !socket.connected) {
+    if (socket) {
+      console.log('[Upload Token API] Found socket with exact match, connected:', socket.connected);
+    } else {
       console.log('[Upload Token API] Exact socket match not found, trying case-insensitive match...');
+      // If exact match not found, try case-insensitive match
       for (const [socketId, testSocket] of io.sockets.sockets) {
+        console.log('[Upload Token API] Checking socket:', socketId, 'connected:', testSocket.connected);
         if ((socketId === sessionId || socketId.toLowerCase() === sessionId.toLowerCase()) && testSocket.connected) {
           console.log('[Upload Token API] Found socket with case-insensitive match:', socketId);
           socket = testSocket;
@@ -286,11 +295,17 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
     
     if (socket && socket.connected) {
       console.log('[Upload Token API] Sending image to WebSocket session:', socket.id);
+      console.log('[Upload Token API] Image URL:', fileUrl);
+      console.log('[Upload Token API] Filename:', req.file.filename);
+      
+      // Emit the image-upload event to trigger processing
       socket.emit('image-upload', {
         url: fileUrl,
         filename: req.file.filename
       });
+      
       console.log('[Upload Token API] Image sent to WebSocket session successfully');
+      console.log('[Upload Token API] Server will now process the image and send explanation back');
       
       res.json({
         success: true,
