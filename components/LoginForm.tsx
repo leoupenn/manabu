@@ -19,16 +19,25 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     setError('');
     setLoading(true);
 
     try {
+      console.log('[LoginForm] Starting authentication, isLogin:', isLogin);
       let result;
       if (isLogin) {
         result = await login(email, password);
       } else {
         result = await register(email, password, name);
       }
+
+      console.log('[LoginForm] Authentication result:', { 
+        success: result.success, 
+        hasUser: !!result.user, 
+        hasToken: !!result.token,
+        error: result.error 
+      });
 
       if (result.success && result.user && result.token) {
         console.log('[LoginForm] Login/Registration successful, user:', result.user.email);
@@ -38,25 +47,41 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
         if (!token) {
           console.error('[LoginForm] Token was not stored in localStorage');
           setError('Failed to store authentication token. Please try again.');
+          setLoading(false);
           return;
         }
         
+        console.log('[LoginForm] Token verified, dispatching auth-login event');
         // Dispatch event to notify Header component
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new Event('auth-login'));
         }
         
+        // Small delay to ensure token is saved and event is processed
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
+        console.log('[LoginForm] Redirecting to /explain');
         if (onSuccess) {
           onSuccess();
         } else {
           router.push('/explain');
+          // Force navigation if router.push doesn't work
+          setTimeout(() => {
+            if (typeof window !== 'undefined') {
+              window.location.href = '/explain';
+            }
+          }, 500);
         }
       } else {
-        setError(result.error || 'Authentication failed');
+        const errorMsg = result.error || 'Authentication failed';
+        console.error('[LoginForm] Authentication failed:', errorMsg);
+        setError(errorMsg);
+        setLoading(false);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred');
-    } finally {
+      const errorMsg = err instanceof Error ? err.message : 'An error occurred';
+      console.error('[LoginForm] Exception during authentication:', err);
+      setError(errorMsg);
       setLoading(false);
     }
   };
@@ -92,7 +117,11 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
             )}
           </p>
         </div>
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+        <form 
+          className="mt-8 space-y-6" 
+          onSubmit={handleSubmit}
+          noValidate
+        >
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
               {error}
