@@ -148,34 +148,35 @@ export default function ExplainPage() {
       setIsConnected(false);
     });
 
-    client.on('explanation', (data: { 
-      text: string; 
-      latex?: string; 
-      step?: number; 
-      isComplete?: boolean; 
-      drawingCues?: DrawingCue[];
-      roughJSData?: RoughJSOutput;
-      audioDuration?: number;
-      problem?: string; // For image uploads, this contains the problem text
-    }) => {
-      console.log('Explanation received:', data);
-      console.log('Diagram data (roughJSData):', data.roughJSData ? {
+    client.on('explanation', (data: unknown) => {
+      const explanationData = data as { 
+        text: string; 
+        latex?: string; 
+        step?: number; 
+        isComplete?: boolean; 
+        drawingCues?: DrawingCue[];
+        roughJSData?: RoughJSOutput;
+        audioDuration?: number;
+        problem?: string; // For image uploads, this contains the problem text
+      };
+      console.log('Explanation received:', explanationData);
+      console.log('Diagram data (roughJSData):', explanationData.roughJSData ? {
         hasData: true,
-        shapesCount: data.roughJSData.shapes?.length || 0,
-        canvasWidth: data.roughJSData.canvasWidth,
-        canvasHeight: data.roughJSData.canvasHeight
+        shapesCount: explanationData.roughJSData.shapes?.length || 0,
+        canvasWidth: explanationData.roughJSData.canvasWidth,
+        canvasHeight: explanationData.roughJSData.canvasHeight
       } : 'No diagram data');
       
       // If this is an image upload response and we have an image URL stored,
       // keep the image URL (don't overwrite with problem text)
       // The image URL is more useful for display in history
-      if (data.problem && initialProblemRef.current && initialProblemRef.current.startsWith('http')) {
+      if (explanationData.problem && initialProblemRef.current && initialProblemRef.current.startsWith('http')) {
         // We already have the image URL stored, keep it
-        console.log('[History] Keeping image URL, problem text available:', data.problem.substring(0, 100));
-      } else if (data.problem && !initialProblemRef.current) {
+        console.log('[History] Keeping image URL, problem text available:', explanationData.problem.substring(0, 100));
+      } else if (explanationData.problem && !initialProblemRef.current) {
         // No image URL, store the problem text
-        initialProblemRef.current = data.problem;
-        console.log('[History] Captured initial problem text:', data.problem.substring(0, 100));
+        initialProblemRef.current = explanationData.problem;
+        console.log('[History] Captured initial problem text:', explanationData.problem.substring(0, 100));
       }
       
       // Reset audioTime when new explanation arrives to prevent text jumping
@@ -190,14 +191,14 @@ export default function ExplainPage() {
 
       const newPage: NotebookPage = {
         id: `page-${Date.now()}`,
-        explanation: data.text,
-        latex: data.latex,
-        step: data.step,
-        roughJSData: data.roughJSData,
-        drawingCues: data.drawingCues,
+        explanation: explanationData.text,
+        latex: explanationData.latex,
+        step: explanationData.step,
+        roughJSData: explanationData.roughJSData,
+        drawingCues: explanationData.drawingCues,
         question: question || undefined,
         timestamp: Date.now(),
-        audioDuration: data.audioDuration
+        audioDuration: explanationData.audioDuration
       };
       
       console.log('Created new page with diagram:', !!newPage.roughJSData);
@@ -306,34 +307,37 @@ export default function ExplainPage() {
       }
       
       // Update the current explanation ref for audio sync
-      currentExplanationRef.current = data.text;
+      currentExplanationRef.current = explanationData.text;
       
       // Update drawing cues for the new page
-      if (data.drawingCues) {
-        setDrawingCues(data.drawingCues);
+      if (explanationData.drawingCues) {
+        setDrawingCues(explanationData.drawingCues);
       }
 
       // SmoothTextReveal component will handle the animation automatically
-      console.log('Explanation received, audioDuration:', data.audioDuration, 'text length:', data.text.length);
+      console.log('Explanation received, audioDuration:', explanationData.audioDuration, 'text length:', explanationData.text.length);
     });
     
-    client.on('warning', (data: { message: string; details?: string }) => {
-      console.warn('Warning:', data.message, data.details);
+    client.on('warning', (data: unknown) => {
+      const warningData = data as { message: string; details?: string };
+      console.warn('Warning:', warningData.message, warningData.details);
       // You could show a toast notification here
     });
 
-    client.on('audio-output', (data: { chunk: ArrayBuffer; timestamp?: number; index?: number } | ArrayBuffer) => {
+    client.on('audio-output', (data: unknown) => {
+      const audioData = data as { chunk: ArrayBuffer; timestamp?: number; index?: number } | ArrayBuffer;
       try {
         let chunk: ArrayBuffer;
         let timestamp: number | undefined;
         
-        if (data instanceof ArrayBuffer) {
-          chunk = data;
-        } else if (data && typeof data === 'object' && 'chunk' in data) {
-          chunk = data.chunk;
-          timestamp = data.timestamp;
+        if (audioData instanceof ArrayBuffer) {
+          chunk = audioData;
+        } else if (audioData && typeof audioData === 'object' && 'chunk' in audioData) {
+          const audioObj = audioData as { chunk: ArrayBuffer; timestamp?: number; index?: number };
+          chunk = audioObj.chunk;
+          timestamp = audioObj.timestamp;
         } else {
-          console.error('Invalid audio data format received:', typeof data, data);
+          console.error('Invalid audio data format received:', typeof audioData, audioData);
           return;
         }
         
@@ -363,8 +367,9 @@ export default function ExplainPage() {
       }
     });
 
-    client.on('interrupt', (data: { reason: string }) => {
-      console.log('Interrupted:', data.reason);
+    client.on('interrupt', (data: unknown) => {
+      const interruptData = data as { reason: string };
+      console.log('Interrupted:', interruptData.reason);
       if (audioSourceRef.current) {
         try {
           audioSourceRef.current.stop();
@@ -378,11 +383,12 @@ export default function ExplainPage() {
       setIsPlaying(false);
     });
 
-    client.on('error', (error: { message: string; details?: string }) => {
-      console.error('WebSocket error:', error);
-      const errorMsg = error.details 
-        ? `${error.message}\n\nDetails: ${error.details}`
-        : error.message;
+    client.on('error', (error: unknown) => {
+      const errorData = error as { message: string; details?: string };
+      console.error('WebSocket error:', errorData);
+      const errorMsg = errorData.details 
+        ? `${errorData.message}\n\nDetails: ${errorData.details}`
+        : errorData.message;
       alert(`Error: ${errorMsg}`);
     });
 

@@ -3,7 +3,7 @@ import { io, Socket } from 'socket.io-client';
 export class WebSocketClient {
   private socket: Socket | null = null;
   private url: string;
-  private listeners: Map<string, Function[]> = new Map();
+  private listeners: Map<string, ((...args: unknown[]) => void)[]> = new Map();
 
   constructor(url?: string) {
     // Use WebSocket URL from env or construct from current origin
@@ -59,21 +59,22 @@ export class WebSocketClient {
     }
   }
 
-  on(event: string, callback: Function): void {
+  on(event: string, callback: (...args: unknown[]) => void): void {
     if (!this.listeners.has(event)) {
       this.listeners.set(event, []);
     }
     this.listeners.get(event)!.push(callback);
 
     if (this.socket) {
-      this.socket.on(event, callback as any);
+      // Socket.IO's event system accepts any callback signature
+      this.socket.on(event, callback as (...args: unknown[]) => void);
     }
   }
 
-  off(event: string, callback?: Function): void {
+  off(event: string, callback?: (...args: unknown[]) => void): void {
     if (this.socket) {
       if (callback) {
-        this.socket.off(event, callback as any);
+        this.socket.off(event, callback as (...args: unknown[]) => void);
       } else {
         this.socket.off(event);
       }
@@ -88,7 +89,7 @@ export class WebSocketClient {
     }
   }
 
-  emit(event: string, data?: any): void {
+  emit(event: string, data?: unknown): void {
     if (this.socket?.connected) {
       this.socket.emit(event, data);
     } else {

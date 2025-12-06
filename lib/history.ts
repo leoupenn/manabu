@@ -1,5 +1,8 @@
 'use client';
 
+import { RoughJSOutput } from '@/services/claudeService';
+import { DrawingCue } from '@/components/AnimatedDrawing';
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 export interface HistoryPage {
@@ -7,8 +10,8 @@ export interface HistoryPage {
   explanation: string;
   latex?: string | string[];
   step?: number;
-  roughJSData?: any;
-  drawingCues?: any;
+  roughJSData?: RoughJSOutput;
+  drawingCues?: DrawingCue[];
   question?: string;
   audioDuration?: number;
   timestamp: number;
@@ -88,8 +91,8 @@ export async function saveHistoryPage(
     explanation: string;
     latex?: string | string[];
     step?: number;
-    roughJSData?: any;
-    drawingCues?: any;
+    roughJSData?: RoughJSOutput;
+    drawingCues?: DrawingCue[];
     question?: string;
     audioDuration?: number;
   }

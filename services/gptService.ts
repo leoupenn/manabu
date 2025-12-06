@@ -10,7 +10,7 @@ export interface GPTResponse {
 export interface ImageAnalysisResponse {
   problem: string;
   solution: string;
-  latex?: string;
+  latex?: string | string[];
   isGeometric?: boolean;
   diagramDescription?: string;
 }

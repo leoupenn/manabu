@@ -6,7 +6,15 @@
 export interface ParsedCue {
   timestamp: number;
   type: 'stroke' | 'text' | 'diagram' | 'highlight';
-  data: any;
+  data: {
+    path?: Array<{ x: number; y: number }>;
+    text?: string;
+    position?: { x: number; y: number };
+    style?: 'hand-drawn' | 'precise';
+    color?: string;
+    lineWidth?: number;
+    [key: string]: unknown; // Allow additional properties
+  };
   originalText: string;
 }
 

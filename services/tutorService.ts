@@ -3,7 +3,7 @@ import { claudeService, RoughJSOutput } from './claudeService';
 
 export interface TutorResponse {
   text: string;
-  latex?: string;
+  latex?: string | string[];
   step?: number;
   roughJSData?: RoughJSOutput;
   needsDiagram?: boolean;
@@ -12,7 +12,7 @@ export interface TutorResponse {
 export interface ImageAnalysis {
   problem: string;
   solution: string;
-  latex?: string;
+  latex?: string | string[];
   roughJSData?: RoughJSOutput;
 }
 
