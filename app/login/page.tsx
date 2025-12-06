@@ -1,11 +1,11 @@
 'use client';
 
 import LoginForm from '@/components/LoginForm';
-import { useEffect } from 'react';
+import { useEffect, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 
-export default function LoginPage() {
+function LoginPageContent() {
   const router = useRouter();
 
   useEffect(() => {
@@ -32,6 +32,14 @@ export default function LoginPage() {
     <div style={{ marginTop: '-64px' }}>
       <LoginForm />
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div style={{ marginTop: '-64px' }}>Loading...</div>}>
+      <LoginPageContent />
+    </Suspense>
   );
 }
 
