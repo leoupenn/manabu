@@ -269,7 +269,35 @@ export async function login(email: string, password: string): Promise<AuthRespon
   }
 }
 
+// Debounce mechanism to prevent multiple simultaneous auth checks
+let authCheckInProgress = false;
+let lastAuthCheckPromise: Promise<User | null> | null = null;
+
 export async function getCurrentUser(): Promise<User | null> {
+  // If there's already an auth check in progress, return that promise
+  if (authCheckInProgress && lastAuthCheckPromise) {
+    console.log('[Auth Client] Auth check already in progress, reusing promise');
+    return lastAuthCheckPromise;
+  }
+  
+  authCheckInProgress = true;
+  lastAuthCheckPromise = performAuthCheck();
+  
+  try {
+    const result = await lastAuthCheckPromise;
+    return result;
+  } finally {
+    authCheckInProgress = false;
+    // Clear the promise after a short delay to allow reuse
+    setTimeout(() => {
+      if (!authCheckInProgress) {
+        lastAuthCheckPromise = null;
+      }
+    }, 1000);
+  }
+}
+
+async function performAuthCheck(): Promise<User | null> {
   try {
     const token = getAuthToken();
     if (!token) {
