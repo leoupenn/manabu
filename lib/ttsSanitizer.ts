@@ -272,6 +272,19 @@ export function sanitizeTextForTTS(text: string): string {
   // Remove remaining LaTeX special characters
   sanitized = sanitized.replace(/\\/g, ' ');
 
+  // Add pauses before step numbers (Step 1:, Step 2:, etc.) to make it clear they're not equation numbers
+  // This helps TTS distinguish step numbers from mathematical numbers
+  sanitized = sanitized.replace(/([^,\s])\s*(Step\s+)(\d+)(\s*:)/gi, (match, before, stepWord, number, colon) => {
+    // Add a comma pause before the step number to create a natural pause
+    return `${before}, ${stepWord}${number}${colon}`;
+  });
+  
+  // Also handle numbered steps without "Step" prefix (1., 2., etc.) at the start of lines
+  sanitized = sanitized.replace(/([.!?]\s+|^|\n)\s*(\d+)(\s*[.:]\s+)/g, (match, before, number, after) => {
+    // Add a comma pause before the number
+    return `${before}, ${number}${after}`;
+  });
+
   // Clean up extra spaces and normalize whitespace
   sanitized = sanitized.replace(/\s+/g, ' ').trim();
 

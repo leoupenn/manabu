@@ -315,7 +315,9 @@ export default function HistoryPage() {
       <div className="max-w-7xl mx-auto">
             <div className="mb-6 flex items-center justify-between bg-white rounded-2xl shadow-soft p-6 hover:shadow-soft-lg transition-shadow duration-300 animate-slide-up">
               <div>
-                <h2 className="text-2xl font-semibold text-gray-900">{selectedSession.title || 'Untitled Session'}</h2>
+                <h2 className="text-2xl font-semibold text-gray-900">
+                  <TextWithLaTeX text={selectedSession.title || 'Untitled Session'} />
+                </h2>
               <p className="text-sm text-gray-500 mt-1">{formatDate(selectedSession.created_at)}</p>
               </div>
               <div className="flex gap-3">
@@ -675,7 +677,7 @@ export default function HistoryPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex-1">
                       <h3 className="text-xl font-semibold text-gray-900 mb-1">
-                        {session.title || 'Untitled Session'}
+                        <TextWithLaTeX text={session.title || 'Untitled Session'} />
                       </h3>
                       {session.domain && (
                         <span className="inline-block px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-100 rounded-full mb-2">
@@ -852,7 +854,7 @@ export default function HistoryPage() {
                         </div>
                       )}
                       <h3 className="text-sm font-semibold text-gray-900 truncate w-full mb-1">
-                        {session.title || 'Untitled Session'}
+                        <TextWithLaTeX text={session.title || 'Untitled Session'} />
                       </h3>
                       {session.domain && (
                         <span className="inline-block px-2 py-0.5 text-xs font-semibold text-blue-700 bg-blue-100 rounded-full mb-1">

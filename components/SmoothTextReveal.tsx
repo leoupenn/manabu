@@ -39,18 +39,20 @@ export default function SmoothTextReveal({
   // Calculate reveal speed (characters per second)
   // Use a smoother, more natural reading speed
   // Apply speed multiplier to adjust reveal speed
+  // Note: When syncing with audioTime, we use exact progress, not this speed
   const revealSpeed = useMemo(() => {
     let baseSpeed: number;
     if (audioDuration && audioDuration > 0) {
-      // Sync with audio - slightly faster to account for pauses in speech
-      baseSpeed = (text.length / audioDuration) * 1.05;
+      // When audio is available, calculate base speed from audio duration
+      // Don't add multiplier here - we'll sync exactly with audioTime when available
+      baseSpeed = text.length / audioDuration;
     } else {
       // Default: ~150 words per minute = ~2.5 words per second
       // Average word length ~5 chars, so ~12.5 chars per second
       // Use slightly faster for more engaging reveal
       baseSpeed = 15;
     }
-    // Apply speed multiplier (0.5x to 2.0x)
+    // Apply speed multiplier (0.5x to 2.0x) only when not syncing with audio
     return baseSpeed * speedMultiplier;
   }, [text.length, audioDuration, speedMultiplier]);
 
@@ -277,6 +279,7 @@ export default function SmoothTextReveal({
       // Calculate revealed length based on audio playback position
       // The audioTime already accounts for playback speed (it's the actual position in the audio file)
       // When speed changes, audioTime updates naturally as the audio plays, keeping text in sync
+      // Use exact progress without any multipliers to ensure perfect sync with audio
       const progress = Math.min(Math.max(audioTime, 0) / audioDuration, 1);
       let targetLength = Math.floor(progress * text.length);
       
