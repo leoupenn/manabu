@@ -36,6 +36,7 @@ export default function HistoryPage() {
   const [draggedItem, setDraggedItem] = useState<{ type: 'session' | 'folder'; id: number } | null>(null);
   const [showFolderImageUpload, setShowFolderImageUpload] = useState<number | null>(null);
   const [imageLoadErrors, setImageLoadErrors] = useState<Set<number>>(new Set());
+  const [currentPageIndex, setCurrentPageIndex] = useState<number>(0);
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -71,9 +72,29 @@ export default function HistoryPage() {
       const session = await getHistorySession(sessionId);
       if (session) {
         setSelectedSession(session);
+        // Reset to first page when viewing a new session
+        setCurrentPageIndex(0);
       }
     } catch (error) {
       console.error('Failed to load session:', error);
+    }
+  };
+
+  const goToPage = (index: number) => {
+    if (selectedSession?.pages && index >= 0 && index < selectedSession.pages.length) {
+      setCurrentPageIndex(index);
+    }
+  };
+
+  const goToPreviousPage = () => {
+    if (currentPageIndex > 0) {
+      goToPage(currentPageIndex - 1);
+    }
+  };
+
+  const goToNextPage = () => {
+    if (selectedSession?.pages && currentPageIndex < selectedSession.pages.length - 1) {
+      goToPage(currentPageIndex + 1);
     }
   };
 
