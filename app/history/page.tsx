@@ -22,6 +22,39 @@ import RoughJSRenderer from '@/components/RoughJSRenderer';
 
 type ViewMode = 'details' | 'icons';
 
+// Helper function to convert relative upload paths to full URLs
+function getImageUrl(imagePath: string): string {
+  if (!imagePath) return imagePath;
+  
+  // If already a full URL, return as is
+  if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
+    return imagePath;
+  }
+  
+  // If it's a relative path starting with /uploads/, convert to full backend URL
+  if (imagePath.startsWith('/uploads/')) {
+    const apiUrl = 
+      process.env.NEXT_PUBLIC_API_URL || 
+      (typeof window !== 'undefined' && (window as any).__NEXT_DATA__?.env?.NEXT_PUBLIC_API_URL) ||
+      (typeof window !== 'undefined' && (window as any).__ENV__?.NEXT_PUBLIC_API_URL);
+    
+    if (apiUrl && apiUrl.trim()) {
+      const backendUrl = apiUrl.trim().replace(/\/$/, '');
+      return `${backendUrl}${imagePath}`;
+    } else if (typeof window !== 'undefined' && window.location.origin.includes('localhost')) {
+      // Development: use localhost:3001
+      return `http://localhost:3001${imagePath}`;
+    } else {
+      // Production fallback: try to use current origin (may not work if backend is separate)
+      console.warn('[History] NEXT_PUBLIC_API_URL not set, using current origin for image URL');
+      return `${typeof window !== 'undefined' ? window.location.origin : ''}${imagePath}`;
+    }
+  }
+  
+  // Return as is if it doesn't match expected patterns
+  return imagePath;
+}
+
 export default function HistoryPage() {
   const [user, setUser] = useState<User | null>(null);
   const [sessions, setSessions] = useState<HistorySession[]>([]);
@@ -288,7 +321,7 @@ export default function HistoryPage() {
                 ) : (
                   <div className="mt-2">
                     <img 
-                      src={selectedSession.initialProblem} 
+                      src={getImageUrl(selectedSession.initialProblem)} 
                       alt="Problem image"
                       className="max-w-full h-auto rounded-lg border border-gray-200 shadow-sm"
                       onError={() => {
@@ -622,7 +655,7 @@ export default function HistoryPage() {
                           // Display thumbnail image
                           <div className="mb-2">
                             <img 
-                              src={session.initialProblem} 
+                              src={getImageUrl(session.initialProblem)} 
                               alt="Problem"
                               className="w-full h-32 object-cover rounded border border-gray-200"
                               onError={(e) => {
@@ -746,7 +779,7 @@ export default function HistoryPage() {
                           // Display image as icon
                           <div className="w-20 h-20 rounded mb-2 overflow-hidden border border-gray-200 flex items-center justify-center bg-gray-50 relative">
                             <img 
-                              src={session.initialProblem} 
+                              src={getImageUrl(session.initialProblem)} 
                               alt="Problem"
                               className="w-full h-full object-cover"
                               onError={(e) => {

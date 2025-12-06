@@ -104,28 +104,51 @@ const upload = multer({
 // Image upload endpoint
 app.post('/api/upload', upload.single('image'), async (req, res) => {
   try {
-    console.log('Upload request received');
-    console.log('File:', req.file);
-    console.log('Body:', req.body);
+    console.log('[Upload API] Upload request received');
+    console.log('[Upload API] File:', req.file);
+    console.log('[Upload API] Body:', req.body);
+    console.log('[Upload API] Query params:', req.query);
     
     if (!req.file) {
-      console.error('No file in request');
+      console.error('[Upload API] No file in request');
       return res.status(400).json({ error: 'No image file provided' });
     }
 
     const filePath = req.file.path;
     const fileUrl = `/uploads/${req.file.filename}`;
-
-    console.log('File uploaded successfully:', fileUrl);
+    
+    // Get sessionId from query parameter (for QR code uploads from phone)
+    const sessionId = req.query.sessionId as string | undefined;
+    
+    console.log('[Upload API] File uploaded successfully:', fileUrl);
+    console.log('[Upload API] Session ID from query:', sessionId);
+    
+    // If sessionId is provided, send image to that WebSocket session
+    if (sessionId) {
+      const { setupWebSocket } = await import('./websocket');
+      const io = (global as any).ioInstance;
+      
+      if (io) {
+        console.log('[Upload API] Sending image to WebSocket session:', sessionId);
+        io.to(sessionId).emit('image-upload', {
+          url: fileUrl,
+          filename: req.file.filename
+        });
+        console.log('[Upload API] Image sent to WebSocket session');
+      } else {
+        console.warn('[Upload API] WebSocket server not available, cannot route to session');
+      }
+    }
     
     res.json({
       success: true,
       fileUrl,
       filePath,
-      filename: req.file.filename
+      filename: req.file.filename,
+      sessionId: sessionId || null
     });
   } catch (error) {
-    console.error('Upload error:', error);
+    console.error('[Upload API] Upload error:', error);
     res.status(500).json({ error: 'Failed to upload image', details: error instanceof Error ? error.message : 'Unknown error' });
   }
 });

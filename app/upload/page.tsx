@@ -16,9 +16,11 @@ export default function UploadPage() {
 
   useEffect(() => {
     // Generate upload page URL for QR code
-    // The QR code should point to the upload page itself, not the API endpoint
-    // This allows phones to access the upload interface
+    // Check if there's a sessionId from the explain page
     let uploadPageUrl: string;
+    const sessionId = typeof window !== 'undefined' ? 
+      new URLSearchParams(window.location.search).get('sessionId') || 
+      sessionStorage.getItem('websocketSessionId') : null;
     
     if (typeof window !== 'undefined') {
       // Client-side: use current origin (works in production)
@@ -28,22 +30,32 @@ export default function UploadPage() {
       // Check for explicit production URL in environment
       const publicUrl = process.env.NEXT_PUBLIC_URL;
       
+      let baseUrl: string;
       if (publicUrl) {
         // Use explicit public URL if provided (for production)
-        uploadPageUrl = `${publicUrl.replace(/\/$/, '')}/upload`;
+        baseUrl = publicUrl.replace(/\/$/, '');
       } else if (isDev) {
         // Development: use current origin (localhost:3000)
         // NOTE: localhost won't work when scanning from phone - phone needs to be on same network
         // For phone testing in dev, use your computer's local IP (e.g., http://192.168.1.100:3000/upload)
-        uploadPageUrl = `${window.location.origin}/upload`;
+        baseUrl = window.location.origin;
       } else {
         // Production: use current origin (will be the deployed domain)
-        uploadPageUrl = `${window.location.origin}/upload`;
+        baseUrl = window.location.origin;
       }
       
-      console.log('[Upload Page] QR Code URL generated:', uploadPageUrl);
+      // Include sessionId in URL if available
+      if (sessionId) {
+        uploadPageUrl = `${baseUrl}/upload?sessionId=${sessionId}`;
+        console.log('[Upload Page] QR Code URL with sessionId:', uploadPageUrl);
+      } else {
+        uploadPageUrl = `${baseUrl}/upload`;
+        console.log('[Upload Page] QR Code URL (no sessionId):', uploadPageUrl);
+      }
+      
       console.log('[Upload Page] Current origin:', window.location.origin);
       console.log('[Upload Page] Is development:', isDev);
+      console.log('[Upload Page] Session ID:', sessionId);
     } else {
       // Server-side: use environment variable or construct from NEXT_PUBLIC_URL
       const publicUrl = process.env.NEXT_PUBLIC_URL;
@@ -104,7 +116,16 @@ export default function UploadPage() {
         backendUrl = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001';
       }
       
-      const uploadUrl = `${backendUrl}/api/upload`;
+      // Get sessionId from URL or sessionStorage
+      const sessionId = typeof window !== 'undefined' ? 
+        new URLSearchParams(window.location.search).get('sessionId') || 
+        sessionStorage.getItem('websocketSessionId') : null;
+      
+      let uploadUrl = `${backendUrl}/api/upload`;
+      if (sessionId) {
+        uploadUrl += `?sessionId=${sessionId}`;
+        console.log('[Upload] Including sessionId in upload:', sessionId);
+      }
       
       console.log('Uploading to:', uploadUrl);
       
@@ -122,25 +143,38 @@ export default function UploadPage() {
       console.log('Upload successful:', data);
       setUploaded(true);
       
-      // Store uploaded image info in sessionStorage for the explanation page
-      sessionStorage.setItem('uploadedImage', JSON.stringify({
-        url: data.fileUrl,
-        filename: data.filename
-      }));
+      // Check if this is a phone upload (has sessionId) - if so, don't redirect
+      const uploadSessionId = typeof window !== 'undefined' ? 
+        new URLSearchParams(window.location.search).get('sessionId') || 
+        sessionStorage.getItem('websocketSessionId') : null;
       
-      // Check if user is logged in before redirecting
-      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
-      if (!token) {
-        // User not logged in - show message and redirect to login
-        setTimeout(() => {
-          alert('Please log in to view the explanation. You will be redirected to the login page.');
-          router.push('/login?redirect=/explain');
-        }, 2000);
+      if (uploadSessionId) {
+        // This is a phone upload - image will be sent to the computer's session
+        // Just show success message, don't redirect or store in sessionStorage
+        console.log('[Upload] Phone upload detected, image sent to session:', uploadSessionId);
+        // The image has already been sent to the WebSocket session via the API
+        // No need to redirect - the computer will receive the explanation
       } else {
-        // User is logged in - redirect to explanation page
-        setTimeout(() => {
-          router.push('/explain');
-        }, 2000);
+        // This is a direct upload from the computer - store and redirect to explain page
+        sessionStorage.setItem('uploadedImage', JSON.stringify({
+          url: data.fileUrl,
+          filename: data.filename
+        }));
+        
+        // Check if user is logged in before redirecting
+        const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+        if (!token) {
+          // User not logged in - show message and redirect to login
+          setTimeout(() => {
+            alert('Please log in to view the explanation. You will be redirected to the login page.');
+            router.push('/login?redirect=/explain');
+          }, 2000);
+        } else {
+          // User is logged in - redirect to explanation page
+          setTimeout(() => {
+            router.push('/explain');
+          }, 2000);
+        }
       }
     } catch (error) {
       console.error('Upload error:', error);
@@ -198,7 +232,11 @@ export default function UploadPage() {
           <div className="text-center py-8">
             <div className="text-green-500 text-6xl mb-4">✓</div>
             <p className="text-gray-600 text-lg">Image uploaded successfully!</p>
-            <p className="text-sm text-gray-500 mt-2">Redirecting to explanation...</p>
+            {typeof window !== 'undefined' && (new URLSearchParams(window.location.search).get('sessionId') || sessionStorage.getItem('websocketSessionId')) ? (
+              <p className="text-sm text-gray-500 mt-2">Image sent to your computer. Check your computer screen for the explanation.</p>
+            ) : (
+              <p className="text-sm text-gray-500 mt-2">Redirecting to explanation...</p>
+            )}
           </div>
         ) : (
           <div className="space-y-6">

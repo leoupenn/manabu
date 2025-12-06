@@ -12,6 +12,7 @@ import { WebSocketClient } from '@/lib/websocket-client';
 import { getCurrentUser, User } from '@/lib/auth';
 import { createHistorySession, saveHistoryPage } from '@/lib/history';
 import { getUserPreferences, UserPreferences } from '@/lib/preferences';
+import QRCodeGenerator from '@/components/QRCodeGenerator';
 
 interface NotebookPage {
   id: string;
@@ -41,6 +42,8 @@ export default function ExplainPage() {
   const preferencesRef = useRef<UserPreferences>({ audioEnabled: true });
   const [currentSessionId, setCurrentSessionId] = useState<number | null>(null);
   const currentSessionIdRef = useRef<number | null>(null);
+  const [websocketSessionId, setWebsocketSessionId] = useState<string | null>(null);
+  const websocketSessionIdRef = useRef<string | null>(null);
   const currentExplanationRef = useRef<string>('');
   const explanationContainerRef = useRef<HTMLDivElement>(null);
   const wsClientRef = useRef<WebSocketClient | null>(null);
@@ -149,6 +152,10 @@ export default function ExplainPage() {
 
     client.on('connect', () => {
       setIsConnected(true);
+      console.log('[Explain Page] WebSocket connected');
+      
+      // Request socket ID from server
+      client.emit('get-session-id');
       
       // Check if there's an uploaded image from the upload page
       const uploadedImageStr = sessionStorage.getItem('uploadedImage');
@@ -168,6 +175,18 @@ export default function ExplainPage() {
         } catch (error) {
           console.error('Error parsing uploaded image:', error);
         }
+      }
+    });
+
+    // Listen for session ID from server
+    client.on('session-id', (data: unknown) => {
+      const sessionData = data as { sessionId: string };
+      console.log('[Explain Page] Received session ID:', sessionData.sessionId);
+      websocketSessionIdRef.current = sessionData.sessionId;
+      setWebsocketSessionId(sessionData.sessionId);
+      // Store in sessionStorage so upload page can access it
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('websocketSessionId', sessionData.sessionId);
       }
     });
 
@@ -975,6 +994,22 @@ export default function ExplainPage() {
                 </div>
               </div>
             </div>
+
+            {/* QR Code for Phone Upload */}
+            {isConnected && websocketSessionId && (
+              <div className="bg-white rounded-lg shadow-lg p-6">
+                <h2 className="text-xl font-semibold mb-4">Upload from Phone</h2>
+                <p className="text-sm text-gray-600 mb-4">
+                  Scan this QR code with your phone to upload a problem image. The explanation will appear on this screen.
+                </p>
+                <QRCodeGenerator 
+                  uploadUrl={typeof window !== 'undefined' 
+                    ? `${window.location.origin}/upload?sessionId=${websocketSessionId}`
+                    : `/upload?sessionId=${websocketSessionId}`
+                  } 
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -145,6 +145,9 @@ export function setupWebSocket(io: SocketIOServer) {
 
     console.log(`Client connected: ${sessionId}`);
 
+    // Send session ID to client
+    socket.emit('session-id', { sessionId });
+
     // Handle student audio input
     socket.on('audio-input', async (data: ArrayBuffer) => {
       const session = sessions.get(sessionId);
