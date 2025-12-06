@@ -1,0 +1,10 @@
+server/
+python-backend/
+uploads/
+data/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.local
+
