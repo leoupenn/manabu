@@ -10,7 +10,7 @@ import { setupWebSocket } from './websocket';
 import { registerUser, loginUser, getAuthUser } from './auth';
 import { historyDb, folderDb, userDb, initializeDatabase } from './database';
 import { generateSessionName } from '../services/sessionNameGenerator';
-import { validateAndConsumeToken } from './token-manager';
+import { validateToken, validateAndConsumeToken, getTokenInfo } from './token-manager';
 
 // Ensure database is initialized
 initializeDatabase();
@@ -238,12 +238,28 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
       return res.status(400).json({ error: 'Token is required' });
     }
     
-    // Validate and consume token (single-use)
-    const sessionId = validateAndConsumeToken(token);
+    // Validate token first (don't consume yet - we'll consume after successful upload)
+    const sessionId = validateToken(token);
     
     if (!sessionId) {
-      console.error('[Upload Token API] Invalid or expired token');
-      console.log('[Upload Token API] Token provided:', token ? `${token.substring(0, 8)}...` : 'missing');
+      const tokenInfo = getTokenInfo(token);
+      if (tokenInfo) {
+        if (Date.now() > tokenInfo.expiresAt) {
+          console.error('[Upload Token API] Token expired');
+          return res.status(401).json({ 
+            error: 'Upload link has expired. Please scan the QR code again.',
+            code: 'INVALID_TOKEN'
+          });
+        }
+        if (tokenInfo.used) {
+          console.error('[Upload Token API] Token already used');
+          return res.status(401).json({ 
+            error: 'This upload link has already been used. Please scan the QR code again.',
+            code: 'INVALID_TOKEN'
+          });
+        }
+      }
+      console.error('[Upload Token API] Invalid token');
       return res.status(401).json({ 
         error: 'Invalid or expired upload link. Please scan the QR code again.',
         code: 'INVALID_TOKEN'
@@ -320,6 +336,10 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
       
       console.log('[Upload Token API] Image sent to WebSocket session successfully');
       console.log('[Upload Token API] Server will now process the image and send explanation back to socket:', socket.id);
+      
+      // Only consume token after successful upload and socket emission
+      validateAndConsumeToken(token);
+      console.log('[Upload Token API] Token consumed after successful upload');
       
       res.json({
         success: true,

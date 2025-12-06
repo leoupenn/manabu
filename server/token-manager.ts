@@ -15,8 +15,8 @@ interface UploadToken {
 // For production with multiple servers, use Redis or similar
 const tokenStore = new Map<string, UploadToken>();
 
-// Token expiration time: 5 minutes
-const TOKEN_EXPIRATION_MS = 5 * 60 * 1000;
+// Token expiration time: 15 minutes (increased from 5 to allow more time for scanning and uploading)
+const TOKEN_EXPIRATION_MS = 15 * 60 * 1000;
 
 // Cleanup interval: check for expired tokens every minute
 setInterval(() => {
@@ -60,18 +60,18 @@ export function createUploadToken(sessionId: string): string {
   
   tokenStore.set(token, tokenData);
   
-  console.log(`[Token Manager] Created token for session ${sessionId}, expires in 5 minutes`);
+  console.log(`[Token Manager] Created token for session ${sessionId}, expires in 15 minutes`);
   console.log(`[Token Manager] Active tokens: ${tokenStore.size}`);
   
   return token;
 }
 
 /**
- * Validate and consume a token
+ * Validate a token without consuming it (for checking before upload)
  * @param token - Token to validate
  * @returns Session ID if token is valid, null otherwise
  */
-export function validateAndConsumeToken(token: string): string | null {
+export function validateToken(token: string): string | null {
   const tokenData = tokenStore.get(token);
   
   if (!tokenData) {
@@ -92,12 +92,29 @@ export function validateAndConsumeToken(token: string): string | null {
     return null;
   }
   
-  // Mark token as used (single-use)
-  tokenData.used = true;
-  
-  console.log(`[Token Manager] Token validated and consumed for session ${tokenData.sessionId}`);
-  
   return tokenData.sessionId;
+}
+
+/**
+ * Validate and consume a token
+ * @param token - Token to validate and consume
+ * @returns Session ID if token is valid, null otherwise
+ */
+export function validateAndConsumeToken(token: string): string | null {
+  const sessionId = validateToken(token);
+  
+  if (!sessionId) {
+    return null;
+  }
+  
+  // Mark token as used (single-use) - only after validation passes
+  const tokenData = tokenStore.get(token);
+  if (tokenData) {
+    tokenData.used = true;
+    console.log(`[Token Manager] Token consumed for session ${sessionId}`);
+  }
+  
+  return sessionId;
 }
 
 /**
