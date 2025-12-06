@@ -1,42 +1,22 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { getCurrentUser } from '@/lib/auth';
+import { useEffect } from 'react';
 
 export default function Home() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Add a small delay to ensure router is ready
-    const timer = setTimeout(() => {
-      getCurrentUser()
-        .then((user) => {
-          if (user) {
-            router.push('/explain');
-          } else {
-            router.push('/login');
-          }
-        })
-        .catch((error) => {
-          console.error('[Home] Error checking auth:', error);
-          // On error, redirect to login
-          router.push('/login');
-        })
-        .finally(() => {
-          setLoading(false);
-        });
-    }, 100);
-
-    return () => clearTimeout(timer);
+    // Immediately redirect to login - don't check auth on root page
+    // This avoids any API calls that might cause issues
+    router.replace('/login');
   }, [router]);
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
       <div className="text-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto"></div>
-        <p className="mt-4 text-gray-600">Loading...</p>
+        <p className="mt-4 text-gray-600">Redirecting...</p>
       </div>
     </main>
   );
