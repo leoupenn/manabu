@@ -250,12 +250,43 @@ export default function HistoryPage() {
               </div>
             </div>
 
-          {selectedSession.question && (
+          {selectedSession.initialProblem && (
+            <div className="mb-4 p-4 bg-blue-50 rounded-lg border-l-4 border-blue-500">
+              <p className="font-semibold text-blue-900 mb-2">Initial Problem:</p>
+              {selectedSession.initialProblem.startsWith('http://') || 
+               selectedSession.initialProblem.startsWith('https://') || 
+               selectedSession.initialProblem.startsWith('/uploads/') ? (
+                // Display as image
+                <div className="mt-2">
+                  <img 
+                    src={selectedSession.initialProblem} 
+                    alt="Problem image"
+                    className="max-w-full h-auto rounded-lg border border-gray-200 shadow-sm"
+                    onError={(e) => {
+                      // If image fails to load, show as text
+                      const target = e.target as HTMLImageElement;
+                      target.style.display = 'none';
+                      const parent = target.parentElement;
+                      if (parent) {
+                        parent.innerHTML = `<p class="text-blue-800">${selectedSession.initialProblem}</p>`;
+                      }
+                    }}
+                  />
+                </div>
+              ) : (
+                // Display as text
+                <div className="text-blue-800 whitespace-pre-wrap">
+                  <TextWithLaTeX text={selectedSession.initialProblem} />
+                </div>
+              )}
+            </div>
+          )}
+          {selectedSession.question && !selectedSession.initialProblem && (
             <div className="mb-4 p-4 bg-blue-50 rounded-lg">
               <p className="font-semibold text-blue-900">Question:</p>
               <p className="text-blue-800">{selectedSession.question}</p>
-              </div>
-            )}
+            </div>
+          )}
 
             {selectedSession.pages && selectedSession.pages.length > 0 ? (
               <div className="space-y-6">
@@ -491,9 +522,36 @@ export default function HistoryPage() {
                       <h3 className="text-xl font-semibold text-gray-900 mb-1">
                         {session.title || 'Untitled Session'}
                       </h3>
-                        {session.question && (
-                          <p className="text-gray-600 mb-2 line-clamp-2">{session.question}</p>
+                      {session.domain && (
+                        <span className="inline-block px-2 py-1 text-xs font-semibold text-blue-700 bg-blue-100 rounded mb-2">
+                          {session.domain}
+                        </span>
                       )}
+                      {session.initialProblem ? (
+                        session.initialProblem.startsWith('http://') || 
+                        session.initialProblem.startsWith('https://') || 
+                        session.initialProblem.startsWith('/uploads/') ? (
+                          // Display thumbnail image
+                          <div className="mb-2">
+                            <img 
+                              src={session.initialProblem} 
+                              alt="Problem"
+                              className="w-full h-32 object-cover rounded border border-gray-200"
+                              onError={(e) => {
+                                const target = e.target as HTMLImageElement;
+                                target.style.display = 'none';
+                              }}
+                            />
+                          </div>
+                        ) : (
+                          // Display text preview
+                          <div className="text-gray-600 mb-2 line-clamp-2">
+                            <TextWithLaTeX text={session.initialProblem} />
+                          </div>
+                        )
+                      ) : session.question ? (
+                        <p className="text-gray-600 mb-2 line-clamp-2">{session.question}</p>
+                      ) : null}
                       <div className="flex items-center gap-4 text-sm text-gray-500">
                         <span>{formatDate(session.created_at)}</span>
                         <span>•</span>
@@ -593,11 +651,51 @@ export default function HistoryPage() {
                     className="bg-white rounded-lg shadow-lg p-4 hover:shadow-xl transition-shadow cursor-move text-center"
                   >
                     <div className="flex flex-col items-center">
-                      <div className="w-20 h-20 bg-blue-100 rounded mb-2 flex items-center justify-center">
-                        <svg className="w-12 h-12 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                      </div>
+                      {session.initialProblem && (
+                        session.initialProblem.startsWith('http://') || 
+                        session.initialProblem.startsWith('https://') || 
+                        session.initialProblem.startsWith('/uploads/') ? (
+                          // Display image as icon
+                          <div className="w-20 h-20 rounded mb-2 overflow-hidden border border-gray-200 flex items-center justify-center bg-gray-50 relative">
+                            <img 
+                              src={session.initialProblem} 
+                              alt="Problem"
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                // Hide image and show fallback icon
+                                const target = e.target as HTMLImageElement;
+                                target.style.display = 'none';
+                                const parent = target.parentElement;
+                                if (parent) {
+                                  const fallback = parent.querySelector('.image-fallback');
+                                  if (fallback) {
+                                    (fallback as HTMLElement).style.display = 'flex';
+                                  }
+                                }
+                              }}
+                            />
+                            <div className="image-fallback w-20 h-20 bg-blue-100 rounded absolute inset-0 items-center justify-center hidden">
+                              <svg className="w-12 h-12 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                              </svg>
+                            </div>
+                          </div>
+                        ) : (
+                          // Default icon for text problems
+                          <div className="w-20 h-20 bg-blue-100 rounded mb-2 flex items-center justify-center">
+                            <svg className="w-12 h-12 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                          </div>
+                        )
+                      )}
+                      {!session.initialProblem && (
+                        <div className="w-20 h-20 bg-blue-100 rounded mb-2 flex items-center justify-center">
+                          <svg className="w-12 h-12 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                          </svg>
+                        </div>
+                      )}
                       <h3 className="text-sm font-semibold text-gray-900 truncate w-full mb-1">
                         {session.title || 'Untitled Session'}
                       </h3>
@@ -605,6 +703,14 @@ export default function HistoryPage() {
                         <span className="inline-block px-1.5 py-0.5 text-xs font-semibold text-blue-700 bg-blue-100 rounded mb-1">
                           {session.domain}
                         </span>
+                      )}
+                      {session.initialProblem && !session.initialProblem.startsWith('http://') && 
+                       !session.initialProblem.startsWith('https://') && 
+                       !session.initialProblem.startsWith('/uploads/') && (
+                        // Display text preview for non-image problems
+                        <p className="text-xs text-gray-600 mb-1 line-clamp-2">
+                          {session.initialProblem.substring(0, 50)}...
+                        </p>
                       )}
                       <p className="text-xs text-gray-500 mb-2">{session.page_count || 0} pages</p>
                       <div className="flex gap-1">

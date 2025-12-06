@@ -31,7 +31,7 @@ export default function SmoothTextReveal({
   const pausedTimeRef = useRef<number>(0);
   const isPausedRef = useRef(isPaused);
   const lastRevealedLengthRef = useRef(0);
-  const gsapFadeAnimRef = useRef<gsap.Tween | null>(null);
+  const gsapFadeAnimRef = useRef<ReturnType<typeof gsap.to> | null>(null);
   const previousSpeedMultiplierRef = useRef<number>(speedMultiplier);
   const revealSpeedRef = useRef<number>(0);
   const lastTextRef = useRef<string>('');

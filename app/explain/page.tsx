@@ -128,8 +128,9 @@ export default function ExplainPage() {
       if (uploadedImageStr) {
         try {
           const uploadedImage = JSON.parse(uploadedImageStr);
-          // Store that this is an image upload (we'll capture the problem text when it arrives)
-          initialProblemRef.current = 'Image uploaded';
+          // Store the image URL so we can display it in history
+          initialProblemRef.current = uploadedImage.url;
+          console.log('[History] Storing image URL as initial problem:', uploadedImage.url);
           // Send image to WebSocket server
           client.emit('image-upload', {
             url: uploadedImage.url,
@@ -165,10 +166,16 @@ export default function ExplainPage() {
         canvasHeight: data.roughJSData.canvasHeight
       } : 'No diagram data');
       
-      // If this is an image upload response, capture the problem text as initial problem
-      if (data.problem && !initialProblemRef.current) {
+      // If this is an image upload response and we have an image URL stored,
+      // keep the image URL (don't overwrite with problem text)
+      // The image URL is more useful for display in history
+      if (data.problem && initialProblemRef.current && initialProblemRef.current.startsWith('http')) {
+        // We already have the image URL stored, keep it
+        console.log('[History] Keeping image URL, problem text available:', data.problem.substring(0, 100));
+      } else if (data.problem && !initialProblemRef.current) {
+        // No image URL, store the problem text
         initialProblemRef.current = data.problem;
-        console.log('[History] Captured initial problem from image upload:', data.problem);
+        console.log('[History] Captured initial problem text:', data.problem.substring(0, 100));
       }
       
       // Reset audioTime when new explanation arrives to prevent text jumping
