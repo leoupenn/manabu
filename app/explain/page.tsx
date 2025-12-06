@@ -170,6 +170,9 @@ export default function ExplainPage() {
       });
     }
 
+    // Check if we're on the explain page, if not, we might need to handle cross-page navigation
+    // But since WebSocket only works when page is open, we'll focus on ensuring visibility
+    
     // Initialize WebSocket client
     const client = new WebSocketClient();
     wsClientRef.current = client;
@@ -201,6 +204,25 @@ export default function ExplainPage() {
           sessionStorage.removeItem('uploadedImage');
         } catch (error) {
           console.error('Error parsing uploaded image:', error);
+        }
+      }
+      
+      // Check for any pending explanations that might have arrived while disconnected
+      // This is a fallback in case the WebSocket was temporarily disconnected or we navigated
+      const pendingExplanation = sessionStorage.getItem('pendingExplanation');
+      if (pendingExplanation) {
+        try {
+          console.log('[Explain Page] Found pending explanation, processing...');
+          const explanationData = JSON.parse(pendingExplanation);
+          // Trigger the explanation handler manually
+          // We'll emit a custom event that the explanation handler can listen to
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('pending-explanation', { detail: explanationData }));
+          }
+          sessionStorage.removeItem('pendingExplanation');
+        } catch (error) {
+          console.error('[Explain Page] Error parsing pending explanation:', error);
+          sessionStorage.removeItem('pendingExplanation');
         }
       }
     });
@@ -244,9 +266,35 @@ export default function ExplainPage() {
       setIsConnected(false);
     });
 
-    client.on('explanation', (data: unknown) => {
-      console.log('[Explain Page] Explanation event received!');
+    // Shared function to process explanations
+    const processExplanation = (data: unknown) => {
+      console.log('[Explain Page] Processing explanation...');
       console.log('[Explain Page] Raw data:', data);
+      
+      // Ensure we're on the explain page - if not, navigate to it immediately
+      if (typeof window !== 'undefined' && window.location.pathname !== '/explain') {
+        console.log('[Explain Page] Not on explain page, navigating to /explain');
+        router.push('/explain');
+        // Store the explanation data temporarily so it can be processed after navigation
+        sessionStorage.setItem('pendingExplanation', JSON.stringify(data));
+        return; // Exit early, will be processed after navigation
+      }
+      
+      // Bring window to front and focus immediately when explanation arrives
+      if (typeof window !== 'undefined') {
+        // Focus the window to bring it to front
+        window.focus();
+        
+        // If the page is hidden (in background tab), try to bring it forward
+        if (document.hidden) {
+          console.log('[Explain Page] Page is hidden, attempting to bring to front');
+          // Some browsers allow this, others don't for security
+          window.focus();
+        }
+        
+        // Scroll to top immediately to show the new explanation
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       const explanationData = data as { 
         text: string; 
         latex?: string; 
@@ -335,6 +383,19 @@ export default function ExplainPage() {
         setShowNewExplanationToast(false);
       }, 5000); // Hide after 5 seconds
 
+      // Bring window to front and focus if it's in the background
+      if (typeof window !== 'undefined') {
+        // Check if window is in background (document.hidden)
+        if (document.hidden) {
+          console.log('[Explain Page] Window is in background, bringing to front');
+          // Try to focus the window
+          window.focus();
+        }
+        
+        // Scroll to top of page to ensure explanation is visible
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
       // Scroll to top of explanation area when new explanation arrives
       // Use setTimeout to ensure DOM has updated
       setTimeout(() => {
@@ -352,19 +413,47 @@ export default function ExplainPage() {
             block: 'start' 
           });
         }
-      }, 100);
+      }, 200);
 
       // Show browser notification if page is in background (optional, requires permission)
-      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-        try {
-          new Notification('New Explanation Ready', {
-            body: 'Your problem explanation is ready!',
-            icon: '/favicon.ico',
-            tag: 'explanation-ready'
+      if (typeof window !== 'undefined' && 'Notification' in window) {
+        if (Notification.permission === 'granted') {
+          try {
+            const notification = new Notification('New Explanation Ready', {
+              body: 'Your problem explanation is ready! Click to view.',
+              icon: '/favicon.ico',
+              tag: 'explanation-ready',
+              requireInteraction: false
+            });
+            
+            // When notification is clicked, focus the window
+            notification.onclick = () => {
+              window.focus();
+              notification.close();
+            };
+          } catch (notifError) {
+            // Notification failed, ignore
+            console.log('[Explain Page] Notification not available:', notifError);
+          }
+        } else if (Notification.permission === 'default' && document.hidden) {
+          // Request permission if window is hidden
+          Notification.requestPermission().then(permission => {
+            if (permission === 'granted') {
+              try {
+                const notification = new Notification('New Explanation Ready', {
+                  body: 'Your problem explanation is ready! Click to view.',
+                  icon: '/favicon.ico',
+                  tag: 'explanation-ready'
+                });
+                notification.onclick = () => {
+                  window.focus();
+                  notification.close();
+                };
+              } catch (notifError) {
+                console.log('[Explain Page] Notification not available:', notifError);
+              }
+            }
           });
-        } catch (notifError) {
-          // Notification failed, ignore
-          console.log('[Explain Page] Notification not available:', notifError);
         }
       }
 
@@ -724,11 +813,29 @@ export default function ExplainPage() {
         setIsPlaying(false);
       }
     };
+    
+    // Set up the explanation handler
+    client.on('explanation', (data: unknown) => {
+      processExplanation(data);
+    });
+    
+    // Also listen for custom events (for pending explanations after navigation)
+    let websocketExplanationHandler: ((event: Event) => void) | null = null;
+    if (typeof window !== 'undefined') {
+      websocketExplanationHandler = (event: Event) => {
+        const customEvent = event as CustomEvent;
+        processExplanation(customEvent.detail);
+      };
+      window.addEventListener('websocket-explanation', websocketExplanationHandler);
+    }
 
     return () => {
+      if (websocketExplanationHandler && typeof window !== 'undefined') {
+        window.removeEventListener('websocket-explanation', websocketExplanationHandler);
+      }
       client.disconnect();
     };
-  }, []); // Remove currentPageIndex dependency to prevent re-initialization
+  }, [router, user]); // Add router and user as dependencies
 
 
   const handleAudioInput = async (audioData: ArrayBuffer) => {
