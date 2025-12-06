@@ -560,7 +560,7 @@ export default function ExplainPage() {
 
       // SmoothTextReveal component will handle the animation automatically
       console.log('Explanation received, audioDuration:', explanationData.audioDuration, 'text length:', explanationData.text.length);
-    });
+    };
     
     client.on('warning', (data: unknown) => {
       const warningData = data as { message: string; details?: string };
