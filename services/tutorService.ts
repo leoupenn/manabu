@@ -27,14 +27,31 @@ class TutorService {
   ): Promise<TutorResponse> {
     console.log('[TutorService] ===== getResponse CALLED =====');
     console.log('[TutorService] Conversation history length:', conversationHistory.length);
-    console.log('[TutorService] Last message:', conversationHistory[conversationHistory.length - 1]);
+    console.log('[TutorService] Conversation history:', conversationHistory.map((m, i) => ({
+      index: i,
+      type: m?.type || 'unknown',
+      content: m?.content?.substring(0, 50) || 'empty',
+      timestamp: m?.timestamp
+    })));
+    console.log('[TutorService] Current explanation:', currentExplanation?.substring(0, 100) || 'none');
+    
+    if (!conversationHistory || conversationHistory.length === 0) {
+      console.error('[TutorService] ❌ Conversation history is empty!');
+      throw new Error('Conversation history is empty');
+    }
     
     const lastMessage = conversationHistory[conversationHistory.length - 1];
+    console.log('[TutorService] Last message:', {
+      type: lastMessage?.type,
+      content: lastMessage?.content?.substring(0, 100) || 'empty',
+      hasContent: !!lastMessage?.content
+    });
     
     if (!lastMessage || lastMessage.type !== 'question') {
       console.warn('[TutorService] ⚠️ Last message is not a question, falling back to generateExplanation');
       console.warn('[TutorService] Last message type:', lastMessage?.type);
       console.warn('[TutorService] Last message content:', lastMessage?.content?.substring(0, 100));
+      console.warn('[TutorService] Full conversation history:', JSON.stringify(conversationHistory, null, 2));
       // Fallback for non-question messages
       return this.generateExplanation(conversationHistory, currentExplanation);
     }
@@ -75,11 +92,19 @@ class TutorService {
         question: question.substring(0, 100),
         isGeometric: isGeometricQuestion,
         gptDetectedDiagram: gptResponse.needsDiagram,
-        gptDiagramRequest: gptResponse.diagramRequest?.substring(0, 100)
+        gptDiagramRequest: gptResponse.diagramRequest?.substring(0, 100),
+        willGenerateDiagram: (gptResponse.needsDiagram && gptResponse.diagramRequest) || isGeometricQuestion
       });
 
       // If GPT detected a diagram request OR this is a geometric question, use Claude to generate it
-      if ((gptResponse.needsDiagram && gptResponse.diagramRequest) || isGeometricQuestion) {
+      const shouldGenerateDiagram = (gptResponse.needsDiagram && gptResponse.diagramRequest) || isGeometricQuestion;
+      
+      if (shouldGenerateDiagram) {
+        console.log('[TutorService] ===== DIAGRAM GENERATION TRIGGERED =====');
+        console.log('[TutorService] Reason:', {
+          gptDetected: gptResponse.needsDiagram && !!gptResponse.diagramRequest,
+          geometricDetected: isGeometricQuestion
+        });
         try {
           // Use GPT's diagram request if available, otherwise create one from the question
           const diagramDescription = gptResponse.diagramRequest || 
@@ -105,17 +130,39 @@ class TutorService {
           };
         } catch (claudeError) {
           console.error('[TutorService] ===== CLAUDE DIAGRAM GENERATION FAILED =====');
-          console.error('[TutorService] Error:', claudeError);
+          console.error('[TutorService] Error type:', claudeError?.constructor?.name);
           console.error('[TutorService] Error message:', claudeError instanceof Error ? claudeError.message : String(claudeError));
           console.error('[TutorService] Error stack:', claudeError instanceof Error ? claudeError.stack : 'N/A');
           
           // Check if it's an API key issue
           const errorMsg = (claudeError instanceof Error ? claudeError.message : String(claudeError)).toLowerCase();
           if (errorMsg.includes('api key') || errorMsg.includes('not initialized') || errorMsg.includes('anthropic')) {
-            console.error('[TutorService] ANTHROPIC_API_KEY may not be set or invalid!');
+            console.error('[TutorService] ❌ ANTHROPIC_API_KEY may not be set or invalid!');
+            console.error('[TutorService] Get your API key at: https://console.anthropic.com/');
+          } else if (errorMsg.includes('rate limit') || errorMsg.includes('429')) {
+            console.error('[TutorService] ❌ Claude rate limit exceeded. Please wait before trying again.');
+          } else if (errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('connection')) {
+            console.error('[TutorService] ❌ Network error calling Claude. Check your internet connection.');
+          } else if (errorMsg.includes('quota') || errorMsg.includes('billing')) {
+            console.error('[TutorService] ❌ Claude quota or billing issue. Check your Anthropic account.');
+          } else if (errorMsg.includes('parse') || errorMsg.includes('json')) {
+            console.error('[TutorService] ❌ Claude returned invalid JSON. This is a Claude API issue.');
           }
           
-          // Return GPT response without diagram if Claude fails
+          // IMPORTANT: Return GPT response WITHOUT diagram if Claude fails
+          // Don't throw the error - just return the GPT text response
+          console.warn('[TutorService] ⚠️ Returning GPT response without diagram due to Claude failure');
+          
+          // Ensure we have valid GPT text to return
+          if (!gptResponse.text || !gptResponse.text.trim()) {
+            console.error('[TutorService] ❌ GPT response text is empty after Claude failure!');
+            console.error('[TutorService] This should not happen - GPT should have returned text');
+            // Fallback to generateExplanation if GPT text is somehow empty
+            return this.generateExplanation(conversationHistory, currentExplanation);
+          }
+          
+          console.log('[TutorService] GPT response text (returning without diagram):', gptResponse.text.substring(0, 200));
+          
           return {
             text: gptResponse.text,
             step: this.countSteps(gptResponse.text),
@@ -126,6 +173,12 @@ class TutorService {
 
       console.log('[TutorService] No diagram needed for this question');
       // Return GPT response (no diagram needed)
+      // Validate GPT response before returning
+      if (!gptResponse.text || !gptResponse.text.trim()) {
+        console.error('[TutorService] ❌ GPT response text is empty!');
+        return this.generateExplanation(conversationHistory, currentExplanation);
+      }
+      
       return {
         text: gptResponse.text,
         step: this.countSteps(gptResponse.text),

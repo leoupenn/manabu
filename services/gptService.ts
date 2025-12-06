@@ -64,10 +64,13 @@ class GPTService {
 
 IMPORTANT: Answer the student's question directly and specifically. Do not give generic responses. Focus on what they're actually asking.
 
-For geometric questions (shapes, angles, triangles, circles, coordinate geometry, etc.), ALWAYS include a diagram request: "[DIAGRAM_REQUEST: description]" where description is what should be drawn.
-
-If the user asks for a diagram, drawing, or visual explanation, respond with "[DIAGRAM_REQUEST: description]" 
-where description is what should be drawn.
+CRITICAL DIAGRAM INSTRUCTIONS:
+- For ANY geometric question (shapes, angles, triangles, circles, coordinate geometry, graphs, plots, etc.), you MUST include: "[DIAGRAM_REQUEST: detailed description of what to draw]"
+- If the student asks for a diagram, drawing, or visual explanation, you MUST include: "[DIAGRAM_REQUEST: detailed description]"
+- If you mention "you can draw" or "here's a diagram" or any visual explanation, you MUST include: "[DIAGRAM_REQUEST: detailed description]"
+- The [DIAGRAM_REQUEST: ...] tag MUST be in your response. Do NOT just describe what could be drawn - actually include the tag.
+- Example: "To visualize this, [DIAGRAM_REQUEST: a right triangle with sides labeled a, b, and c, where c is the hypotenuse]"
+- The description should be detailed enough for a diagram generator to create it.
 
 Otherwise, provide helpful, direct explanations without boilerplate. Be specific to the question asked.`
       }
@@ -119,15 +122,68 @@ Otherwise, provide helpful, direct explanations without boilerplate. Be specific
         throw new Error('Empty response from GPT-4o API');
       }
       
-      // Check for diagram request
-      const diagramMatch = responseText.match(/\[DIAGRAM_REQUEST:\s*(.+?)\]/);
+      // Check for diagram request - try multiple patterns
+      let diagramMatch = responseText.match(/\[DIAGRAM_REQUEST:\s*(.+?)\]/);
+      
+      // Fallback: detect natural language mentions of diagrams
+      if (!diagramMatch) {
+        const diagramKeywords = [
+          /you can draw/i,
+          /here.*diagram/i,
+          /visual.*diagram/i,
+          /draw.*following/i,
+          /diagram.*shows/i,
+          /visual.*representation/i
+        ];
+        
+        const hasDiagramMention = diagramKeywords.some(pattern => pattern.test(responseText));
+        if (hasDiagramMention) {
+          console.warn('[GPTService] ⚠️ GPT mentioned a diagram but did not use [DIAGRAM_REQUEST: ...] format');
+          console.warn('[GPTService] Response text:', responseText.substring(0, 300));
+          
+          // Try to extract a description from the text
+          // Look for sentences that describe what to draw
+          const drawMatch = responseText.match(/(?:draw|show|illustrate|diagram).*?(?:following|below|above|here|this)[^.]*\./i);
+          if (drawMatch) {
+            const extractedDescription = drawMatch[0].substring(0, 200);
+            console.log('[GPTService] Extracted diagram description from natural language:', extractedDescription);
+            // Remove the diagram mention from the text
+            const textWithoutMention = responseText.replace(drawMatch[0], '').trim();
+            return {
+              text: textWithoutMention || responseText,
+              needsDiagram: true,
+              diagramRequest: extractedDescription
+            };
+          }
+          
+          // If we can't extract, create a generic description based on the question
+          console.log('[GPTService] Creating generic diagram description from response context');
+          return {
+            text: responseText,
+            needsDiagram: true,
+            diagramRequest: `A diagram illustrating: ${responseText.substring(0, 200)}`
+          };
+        }
+      }
+      
       if (diagramMatch) {
         const textWithoutDiagram = responseText.replace(/\[DIAGRAM_REQUEST:.+?\]/g, '').trim();
         // Ensure we still have text after removing diagram request
         if (!textWithoutDiagram) {
-          console.warn('[GPTService] Text became empty after removing diagram request');
-          throw new Error('Empty response after processing diagram request');
+          console.warn('[GPTService] ⚠️ Text became empty after removing diagram request');
+          console.warn('[GPTService] Original response:', responseText);
+          console.warn('[GPTService] Diagram request:', diagramMatch[1].trim());
+          // If text is empty, create a default explanation that mentions the diagram
+          const diagramDescription = diagramMatch[1].trim();
+          const defaultText = `I'll help you understand this with a visual diagram showing ${diagramDescription}.`;
+          console.log('[GPTService] Using default text with diagram request');
+          return {
+            text: defaultText,
+            needsDiagram: true,
+            diagramRequest: diagramDescription
+          };
         }
+        console.log('[GPTService] ✅ Diagram request detected, text after removal:', textWithoutDiagram.substring(0, 100));
         return {
           text: textWithoutDiagram,
           needsDiagram: true,

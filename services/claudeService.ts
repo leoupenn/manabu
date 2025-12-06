@@ -163,10 +163,27 @@ Output ONLY the JSON, no markdown, no code blocks, no explanations.`;
       console.log('[ClaudeService] Successfully parsed diagram with', parsed.shapes.length, 'shapes');
       return parsed;
     } catch (error) {
-      console.error('Claude API error:', error);
-      if (error instanceof SyntaxError) {
-        console.error('Failed to parse JSON from Claude response');
+      console.error('[ClaudeService] ===== CLAUDE API ERROR =====');
+      console.error('[ClaudeService] Error type:', error?.constructor?.name);
+      console.error('[ClaudeService] Error message:', error instanceof Error ? error.message : String(error));
+      
+      // Check for specific error types
+      const errorMsg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+      if (errorMsg.includes('api key') || errorMsg.includes('authentication') || errorMsg.includes('401')) {
+        console.error('[ClaudeService] ❌ Authentication failed - ANTHROPIC_API_KEY may be invalid');
+        console.error('[ClaudeService] Please check your API key at: https://console.anthropic.com/');
+      } else if (errorMsg.includes('rate limit') || errorMsg.includes('429')) {
+        console.error('[ClaudeService] ❌ Rate limit exceeded. Please wait before trying again.');
+      } else if (errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('connection')) {
+        console.error('[ClaudeService] ❌ Network error. Check your internet connection.');
+      } else if (errorMsg.includes('quota') || errorMsg.includes('billing')) {
+        console.error('[ClaudeService] ❌ Quota or billing issue. Check your Anthropic account.');
+      } else if (error instanceof SyntaxError || errorMsg.includes('parse') || errorMsg.includes('json')) {
+        console.error('[ClaudeService] ❌ Failed to parse JSON from Claude response');
+        console.error('[ClaudeService] This might mean Claude returned invalid JSON or extra text');
       }
+      
+      console.error('[ClaudeService] Error stack:', error instanceof Error ? error.stack : 'N/A');
       throw error;
     }
   }

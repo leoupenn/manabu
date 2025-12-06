@@ -1089,33 +1089,42 @@ export default function ExplainPage() {
   };
 
   const handleTextInput = (text: string) => {
+    console.log('[Explain Page] ===== handleTextInput CALLED =====');
+    console.log('[Explain Page] Text:', text);
+    
     if (!text || !text.trim()) {
-      console.warn('Empty text input, ignoring');
+      console.warn('[Explain Page] ⚠️ Empty text input, ignoring');
       return;
     }
     
     if (!wsClientRef.current) {
-      console.error('WebSocket client not initialized');
+      console.error('[Explain Page] ❌ WebSocket client not initialized');
       alert('Not connected to server. Please wait for connection.');
       return;
     }
     
     if (!wsClientRef.current.isConnected()) {
-      console.error('WebSocket not connected');
+      console.error('[Explain Page] ❌ WebSocket not connected');
       alert('Not connected to server. Please wait for connection.');
       return;
     }
     
-    console.log('Sending text input:', text);
-    // Mark this as a new page question
     const trimmedText = text.trim();
+    console.log('[Explain Page] ✅ WebSocket is connected, sending text input');
+    console.log('[Explain Page] Text to send:', trimmedText);
+    console.log('[Explain Page] Current pages count:', pages.length);
+    
+    // Mark this as a new page question
     pendingQuestionRef.current = trimmedText;
     // If this is the first question (no pages yet), store it as initial problem
     if (pages.length === 0 && !initialProblemRef.current) {
       initialProblemRef.current = trimmedText;
       console.log('[History] Captured initial problem from text input:', trimmedText);
     }
+    
+    console.log('[Explain Page] Emitting text-input event to WebSocket...');
     wsClientRef.current.emit('text-input', trimmedText);
+    console.log('[Explain Page] ✅ text-input event emitted');
   };
 
   const goToPage = (index: number) => {
@@ -1293,15 +1302,23 @@ export default function ExplainPage() {
                       currentTime={audioTime}
                     />
                   )}
-                  {currentPage.roughJSData && currentPage.roughJSData.shapes && currentPage.roughJSData.shapes.length > 0 && (
-                    <div className="mt-6">
-                      <h3 className="text-lg font-semibold mb-3">Diagram</h3>
-                      <RoughJSRenderer data={currentPage.roughJSData} />
-                    </div>
-                  )}
-                  {currentPage.roughJSData && (!currentPage.roughJSData.shapes || currentPage.roughJSData.shapes.length === 0) && (
-                    <div className="mt-6 text-yellow-600 text-sm">
-                      Diagram data received but no shapes to render. Check console for details.
+                  {currentPage.roughJSData ? (
+                    currentPage.roughJSData.shapes && currentPage.roughJSData.shapes.length > 0 ? (
+                      <div className="mt-6">
+                        <h3 className="text-lg font-semibold mb-3">Diagram</h3>
+                        <RoughJSRenderer data={currentPage.roughJSData} />
+                      </div>
+                    ) : (
+                      <div className="mt-6 text-yellow-600 text-sm">
+                        ⚠️ Diagram data received but no shapes to render. Check console for details.
+                        <div className="mt-2 text-xs text-gray-500">
+                          Diagram data: {JSON.stringify(currentPage.roughJSData, null, 2).substring(0, 200)}
+                        </div>
+                      </div>
+                    )
+                  ) : (
+                    <div className="mt-6 text-gray-400 text-sm">
+                      {/* No diagram data - this is normal for non-geometric questions */}
                     </div>
                   )}
                 </div>

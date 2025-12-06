@@ -747,16 +747,19 @@ export function setupWebSocket(io: SocketIOServer) {
 
     // Handle text input (for testing or fallback)
     socket.on('text-input', async (text: string) => {
-      console.log('Text input received:', text);
+      console.log('[text-input] ===== TEXT INPUT RECEIVED =====');
+      console.log('[text-input] Text:', text);
+      console.log('[text-input] Session ID:', sessionId);
+      
       const session = sessions.get(sessionId);
       if (!session) {
-        console.error('No session found for text input');
+        console.error('[text-input] ❌ No session found for text input');
         socket.emit('error', { message: 'Session not found. Please refresh the page.' });
         return;
       }
 
       if (!text || typeof text !== 'string' || !text.trim()) {
-        console.warn('Invalid text input:', text);
+        console.warn('[text-input] ⚠️ Invalid text input:', text);
         socket.emit('error', { message: 'Please enter a valid question.' });
         return;
       }
@@ -773,18 +776,32 @@ export function setupWebSocket(io: SocketIOServer) {
           timestamp: Date.now()
         };
         session.conversationHistory.push(message);
-        console.log('[text-input] Processing text input, conversation history length:', session.conversationHistory.length);
-        console.log('[text-input] Question:', text.trim().substring(0, 100));
+        
+        console.log('[text-input] ✅ Question added to conversation history');
+        console.log('[text-input] Conversation history length:', session.conversationHistory.length);
+        console.log('[text-input] Conversation history:', session.conversationHistory.map(m => ({
+          type: m.type,
+          content: m.content?.substring(0, 50) || 'empty',
+          timestamp: m.timestamp
+        })));
+        console.log('[text-input] Current explanation:', session.currentExplanation?.substring(0, 100) || 'none');
 
         let response;
         try {
+          console.log('[text-input] Calling tutorService.getResponse...');
           response = await tutorService.getResponse(
             session.conversationHistory,
             session.currentExplanation
           );
-          console.log('[text-input] Got response from tutorService, text length:', response.text?.length || 0);
+          console.log('[text-input] ✅ Got response from tutorService');
+          console.log('[text-input] Response text length:', response.text?.length || 0);
+          console.log('[text-input] Response preview:', response.text?.substring(0, 200) || 'empty');
+          console.log('[text-input] Response has diagram:', !!response.roughJSData);
         } catch (tutorError) {
-          console.error('[text-input] TutorService error:', tutorError);
+          console.error('[text-input] ===== TUTOR SERVICE ERROR =====');
+          console.error('[text-input] Error type:', tutorError?.constructor?.name);
+          console.error('[text-input] Error message:', tutorError instanceof Error ? tutorError.message : String(tutorError));
+          console.error('[text-input] Error stack:', tutorError instanceof Error ? tutorError.stack : 'N/A');
           throw new Error(`Failed to get response from tutor: ${tutorError instanceof Error ? tutorError.message : String(tutorError)}`);
         }
         
