@@ -246,47 +246,47 @@ export default function UploadPage() {
   }, []);
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-      <div className="max-w-4xl w-full bg-white rounded-lg shadow-lg p-4 md:p-8">
-        <h1 className="text-2xl font-bold text-center mb-6">Upload Problem Image</h1>
+    <main className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-100/30 flex items-center justify-center p-4">
+      <div className="max-w-4xl w-full card animate-scale-in">
+        <h1 className="text-3xl font-bold text-center mb-8 text-slate-900">Upload Problem Image</h1>
         
         {uploaded ? (
-          <div className="text-center py-8">
-            <div className="text-green-500 text-6xl mb-4">✓</div>
-            <p className="text-gray-600 text-lg">Image uploaded successfully!</p>
+          <div className="text-center py-12 animate-fade-in">
+            <div className="text-primary text-7xl mb-6 animate-scale-in">✓</div>
+            <p className="text-slate-700 text-xl font-semibold mb-4">Image uploaded successfully!</p>
             {typeof window !== 'undefined' && (new URLSearchParams(window.location.search).get('sessionId') || sessionStorage.getItem('websocketSessionId')) ? (
-              <div className="text-sm text-gray-600 mt-2 space-y-1">
-                <p className="font-medium">Image sent to your computer!</p>
-                <p className="text-xs text-gray-500">Make sure the explain page is open on your computer to see the explanation.</p>
-                <p className="text-xs text-gray-400 mt-1">If you don&apos;t see the explanation, check that:</p>
-                <ul className="text-xs text-gray-400 list-disc list-inside mt-1 space-y-0.5">
-                  <li>The explain page (/) is open on your computer</li>
+              <div className="text-sm text-slate-600 mt-4 space-y-2 bg-primary/10 rounded-xl p-4 max-w-md mx-auto">
+                <p className="font-semibold text-primary-dark">Image sent to your computer!</p>
+                <p className="text-xs text-slate-500">Make sure the explain page is open on your computer to see the explanation.</p>
+                <p className="text-xs text-slate-400 mt-2 font-medium">If you don&apos;t see the explanation, check that:</p>
+                <ul className="text-xs text-slate-400 list-disc list-inside mt-1 space-y-1 text-left">
+                  <li>The explain page is open on your computer</li>
                   <li>You&apos;re logged in on your computer</li>
                   <li>The WebSocket connection is active</li>
                 </ul>
               </div>
             ) : (
-              <p className="text-sm text-gray-500 mt-2">Redirecting to explanation...</p>
+              <p className="text-sm text-slate-500 mt-2">Redirecting to explanation...</p>
             )}
           </div>
         ) : (
           <div className="space-y-6">
             {/* Preview Section */}
             {preview && (
-              <div className="relative w-full max-w-md mx-auto">
+              <div className="relative w-full max-w-md mx-auto animate-slide-up">
                 <Image 
                   src={preview} 
                   alt="Preview" 
                   width={800}
                   height={600}
-                  className="w-full h-auto rounded-lg border-2 border-gray-200"
+                  className="w-full h-auto rounded-2xl border-2 border-primary/20 shadow-soft-lg"
                   unoptimized
                 />
                 {isUploading && (
-                  <div className="absolute inset-0 bg-black bg-opacity-50 rounded-lg flex items-center justify-center">
+                  <div className="absolute inset-0 bg-black/60 backdrop-blur-sm rounded-2xl flex items-center justify-center">
                     <div className="text-center text-white">
-                      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-2"></div>
-                      <p>Uploading...</p>
+                      <div className="animate-spin rounded-full h-12 w-12 border-4 border-white border-t-transparent mx-auto mb-3"></div>
+                      <p className="font-medium">Uploading...</p>
                     </div>
                   </div>
                 )}
@@ -295,29 +295,29 @@ export default function UploadPage() {
 
             {/* Error Message */}
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-center">
+              <div className="bg-red-50 border-2 border-red-200 text-red-700 px-4 py-3 rounded-xl text-center animate-slide-down">
                 {error}
               </div>
             )}
 
             {/* Desktop: Show QR Code and Upload Options Side by Side */}
             {!isMobile && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 {/* QR Code Section */}
                 <div>
                   <QRCodeGenerator uploadUrl={uploadUrl} />
                 </div>
 
                 {/* Upload Section */}
-                <div className="flex flex-col gap-4">
-                  <h3 className="text-lg font-semibold">Or Upload Directly</h3>
+                <div className="flex flex-col gap-6">
+                  <h3 className="text-xl font-semibold text-slate-800">Or Upload Directly</h3>
                   
-                  <div className="space-y-3">
-                    {/* Camera Button (Mobile) */}
+                  <div className="space-y-4">
+                    {/* Camera Button */}
                     <button
                       onClick={handleCameraClick}
                       disabled={isUploading}
-                      className="w-full bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white font-semibold py-4 px-6 rounded-lg transition-colors flex items-center justify-center gap-2"
+                      className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3"
                     >
                       <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
@@ -330,7 +330,7 @@ export default function UploadPage() {
                     <button
                       onClick={handleFileClick}
                       disabled={isUploading}
-                      className="w-full bg-gray-100 hover:bg-gray-200 disabled:bg-gray-300 text-gray-700 font-semibold py-4 px-6 rounded-lg transition-colors flex items-center justify-center gap-2"
+                      className="btn-outline w-full disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3"
                     >
                       <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
@@ -339,24 +339,24 @@ export default function UploadPage() {
                     </button>
                   </div>
 
-                  <p className="text-xs text-gray-500 text-center">PNG, JPG, GIF up to 10MB</p>
+                  <p className="text-xs text-slate-500 text-center">PNG, JPG, GIF up to 10MB</p>
                 </div>
               </div>
             )}
 
             {/* Mobile: Show Upload Options First, QR Code Below */}
             {isMobile && (
-              <div className="space-y-6">
+              <div className="space-y-8">
                 {/* Upload Section */}
-                <div className="flex flex-col gap-4">
-                  <h3 className="text-lg font-semibold text-center">Upload Your Problem</h3>
+                <div className="flex flex-col gap-6">
+                  <h3 className="text-xl font-semibold text-center text-slate-800">Upload Your Problem</h3>
                   
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     {/* Camera Button */}
                     <button
                       onClick={handleCameraClick}
                       disabled={isUploading}
-                      className="w-full bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white font-semibold py-4 px-6 rounded-lg transition-colors flex items-center justify-center gap-3 text-lg"
+                      className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3 text-lg py-5"
                     >
                       <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
@@ -369,7 +369,7 @@ export default function UploadPage() {
                     <button
                       onClick={handleFileClick}
                       disabled={isUploading}
-                      className="w-full bg-gray-100 hover:bg-gray-200 disabled:bg-gray-300 text-gray-700 font-semibold py-4 px-6 rounded-lg transition-colors flex items-center justify-center gap-3 text-lg"
+                      className="btn-outline w-full disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3 text-lg py-5"
                     >
                       <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
@@ -378,11 +378,11 @@ export default function UploadPage() {
                     </button>
                   </div>
 
-                  <p className="text-xs text-gray-500 text-center">PNG, JPG, GIF up to 10MB</p>
+                  <p className="text-xs text-slate-500 text-center">PNG, JPG, GIF up to 10MB</p>
                 </div>
 
                 {/* QR Code Section (for sharing with other devices) */}
-                <div className="border-t pt-6">
+                <div className="border-t border-slate-200 pt-8">
                   <QRCodeGenerator uploadUrl={uploadUrl} />
                 </div>
               </div>

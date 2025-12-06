@@ -3,27 +3,65 @@
 @tailwind utilities;
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #FAFAF9;
+  --foreground: #1C1C1C;
+  --primary: #0ABAB5;
+  --primary-dark: #089B96;
+  --primary-light: #7DD3CF;
+  --secondary: #FF6B6B;
+  --accent: #F4D03F;
+  --surface: #FFFFFF;
+  --muted: #6B7280;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #1C1C1C;
+    --foreground: #FAFAF9;
+    --surface: #2D2D2D;
   }
+}
+
+* {
+  @apply transition-colors duration-200;
 }
 
 body {
   color: var(--foreground);
   background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
   }
+}
+
+/* Smooth scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--background);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--primary-light);
+  border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
 }
 
 /* Toast notification animation */
@@ -40,5 +78,28 @@ body {
 
 .animate-slide-in-right {
   animation: slide-in-right 0.3s ease-out;
+}
+
+/* Modern button base styles */
+@layer components {
+  .btn-primary {
+    @apply bg-primary text-white px-6 py-3 rounded-xl font-medium shadow-soft hover:bg-primary-dark hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200;
+  }
+  
+  .btn-secondary {
+    @apply bg-secondary text-white px-6 py-3 rounded-xl font-medium shadow-soft hover:bg-secondary-dark hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200;
+  }
+  
+  .btn-outline {
+    @apply border-2 border-primary text-primary px-6 py-3 rounded-xl font-medium hover:bg-primary hover:text-white transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200;
+  }
+  
+  .card {
+    @apply bg-surface rounded-2xl shadow-soft p-6 hover:shadow-soft-lg transition-shadow duration-300;
+  }
+  
+  .input-modern {
+    @apply w-full px-4 py-3 rounded-xl border-2 border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all duration-200 bg-white;
+  }
 }
 
