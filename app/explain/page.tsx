@@ -1027,6 +1027,45 @@ export default function ExplainPage() {
     }
   };
 
+  // Handle reveal all - stop audio and reveal entire solution immediately
+  const handleRevealAll = () => {
+    console.log('Revealing entire solution and stopping audio');
+    
+    // Stop audio if playing
+    if (audioElementRef.current) {
+      audioElementRef.current.pause();
+      audioElementRef.current.currentTime = 0;
+      wasPausedBeforeConfirmRef.current = false;
+    }
+    
+    // Stop Web Audio API source if playing
+    if (audioSourceRef.current) {
+      try {
+        audioSourceRef.current.stop();
+      } catch (e) {
+        // Source may already be stopped
+        console.log('Audio source already stopped');
+      }
+      audioSourceRef.current = null;
+    }
+    
+    // Set audioTime to duration to reveal all text immediately
+    if (currentPage && currentPage.audioDuration) {
+      setAudioTime(currentPage.audioDuration);
+    } else {
+      // If no audio duration, set a large value to ensure all text is revealed
+      setAudioTime(999999);
+    }
+    
+    // Set playing state to false
+    setIsPlaying(false);
+    isPlayingRef.current = false;
+    
+    // Pause state doesn't matter when revealing all, but set it to false
+    setIsPaused(false);
+    isPausedRef.current = false;
+  };
+
   const handleAnnotation = (regions: Array<{ path: Array<{ x: number; y: number }>, imageData: string }>) => {
     if (wsClientRef.current?.isConnected()) {
       console.log('Sending annotation regions:', regions.length);
@@ -1241,6 +1280,7 @@ export default function ExplainPage() {
                     isPaused={isPaused}
                     onPauseToggle={handlePauseToggle}
                     onResumeWithoutSubmit={handleResumeWithoutSubmit}
+                    onRevealAll={handleRevealAll}
                     audioDuration={currentPage.audioDuration}
                     audioTime={audioTime}
                     speedMultiplier={playbackSpeed}

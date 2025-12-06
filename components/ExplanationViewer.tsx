@@ -12,6 +12,7 @@ interface ExplanationViewerProps {
   isPaused?: boolean;
   onPauseToggle?: () => void;
   onResumeWithoutSubmit?: () => void;
+  onRevealAll?: () => void;
   audioDuration?: number;
   audioTime?: number;
   speedMultiplier?: number;
@@ -30,6 +31,7 @@ export default function ExplanationViewer({
   isPaused: externalIsPaused,
   onPauseToggle: externalOnPauseToggle,
   onResumeWithoutSubmit: externalOnResumeWithoutSubmit,
+  onRevealAll,
   audioDuration,
   audioTime,
   speedMultiplier = 1.0
@@ -43,9 +45,23 @@ export default function ExplanationViewer({
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
-  // Hotkey handler for pause (Space only)
+  // Hotkey handler for pause (Space) and reveal all (Left Shift + Enter)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Left Shift + Enter to reveal all
+      if (e.key === 'Enter' && e.shiftKey &&
+          ((e.target as HTMLElement)?.tagName !== 'INPUT' && (e.target as HTMLElement)?.tagName !== 'TEXTAREA')) {
+        // Check if it's left shift using code property (most reliable) or location
+        const isLeftShift = (e as any).code === 'ShiftLeft' || 
+                           e.location === KeyboardEvent.DOM_KEY_LOCATION_LEFT;
+        
+        if (isLeftShift) {
+          e.preventDefault();
+          if (onRevealAll) {
+            onRevealAll();
+          }
+        }
+      }
       // Space key to toggle pause
       if (e.key === ' ' && 
           ((e.target as HTMLElement)?.tagName !== 'INPUT' && (e.target as HTMLElement)?.tagName !== 'TEXTAREA')) {
@@ -70,7 +86,7 @@ export default function ExplanationViewer({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPaused, externalOnPauseToggle, externalOnResumeWithoutSubmit]);
+  }, [isPaused, externalOnPauseToggle, externalOnResumeWithoutSubmit, onRevealAll]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -264,38 +280,49 @@ export default function ExplanationViewer({
   return (
     <div className="relative w-full">
       {/* Pause/Confirm Controls */}
-      <div className="mb-2 flex items-center gap-2">
-        <button
-          onClick={handlePause}
-          className={`px-4 py-2 rounded-lg font-semibold transition-colors ${
-            isPaused
-              ? 'bg-yellow-500 hover:bg-yellow-600 text-white'
-              : 'bg-gray-200 hover:bg-gray-300 text-gray-700'
-          }`}
-        >
-          {isPaused ? '⏸ Paused' : '▶ Resume'}
-        </button>
-        {isPaused && (
-          <>
-            <button
-              onClick={handleConfirm}
-              className="px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg font-semibold transition-colors"
-            >
-              ✓ Confirm Selection
-            </button>
-            <button
-              onClick={() => {
-                setDrawings([]);
-                setCurrentPath([]);
-              }}
-              className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg font-semibold transition-colors"
-            >
-              ✕ Clear
-            </button>
-            <span className="text-sm text-gray-600 ml-2">
-              Press Space to pause • Draw to highlight • Press Escape to cancel
-            </span>
-          </>
+      <div className="mb-2 flex items-center gap-2 justify-between">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handlePause}
+            className={`px-4 py-2 rounded-lg font-semibold transition-colors ${
+              isPaused
+                ? 'bg-yellow-500 hover:bg-yellow-600 text-white'
+                : 'bg-gray-200 hover:bg-gray-300 text-gray-700'
+            }`}
+          >
+            {isPaused ? '⏸ Paused' : '▶ Resume'}
+          </button>
+          {isPaused && (
+            <>
+              <button
+                onClick={handleConfirm}
+                className="px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg font-semibold transition-colors"
+              >
+                ✓ Confirm Selection
+              </button>
+              <button
+                onClick={() => {
+                  setDrawings([]);
+                  setCurrentPath([]);
+                }}
+                className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg font-semibold transition-colors"
+              >
+                ✕ Clear
+              </button>
+              <span className="text-sm text-gray-600 ml-2">
+                Press Space to pause • Draw to highlight • Press Escape to cancel
+              </span>
+            </>
+          )}
+        </div>
+        {onRevealAll && (
+          <button
+            onClick={onRevealAll}
+            className="px-4 py-2 bg-purple-500 hover:bg-purple-600 text-white rounded-lg font-semibold transition-colors"
+            title="Reveal entire solution (Left Shift + Enter)"
+          >
+            ⚡ Reveal All
+          </button>
         )}
       </div>
 
