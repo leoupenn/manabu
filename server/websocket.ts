@@ -236,8 +236,14 @@ export function setupWebSocket(io: SocketIOServer) {
 
     console.log(`Client connected: ${sessionId}`);
 
-    // Send session ID to client
+    // Send session ID to client immediately on connection
     socket.emit('session-id', { sessionId });
+    
+    // Also handle explicit request for session ID (in case client needs to re-request)
+    socket.on('get-session-id', () => {
+      console.log(`[WebSocket] Client requested session ID, sending: ${sessionId}`);
+      socket.emit('session-id', { sessionId });
+    });
 
     // Handle student audio input
     socket.on('audio-input', async (data: ArrayBuffer) => {

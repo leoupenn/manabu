@@ -141,11 +141,12 @@ export default function UploadPage() {
         const errorMessage = errorData.error || `Upload failed with status ${response.status}`;
         
         // Handle specific error codes
-        if (errorCode === 'SESSION_NOT_FOUND' || response.status === 410) {
-          setError(`Computer session not found. ${errorData.hint || 'Please make sure the explain page is open on your computer and try again.'}`);
-        } else if (errorCode === 'WS_NOT_AVAILABLE' || response.status === 503) {
+        if (errorCode === 'WS_NOT_AVAILABLE' || response.status === 503) {
           setError('WebSocket server not available. Please ensure the server is running.');
         } else {
+          // For other errors (including SESSION_NOT_FOUND), we'll still try to proceed
+          // The server now returns success even if session not found, so this shouldn't happen
+          // But if it does, we'll show the error
           setError(errorMessage);
         }
         setIsUploading(false);
@@ -156,20 +157,27 @@ export default function UploadPage() {
       console.log('Upload successful:', data);
       setUploaded(true);
       
-      // Check if this is a phone upload (has sessionId) - if so, don't redirect
+      // Check if image was sent via WebSocket (has sessionId in response)
+      // If sessionId is null, it means the WebSocket session wasn't found
+      // In that case, we should store in sessionStorage for the explain page to pick up
+      const wasSentViaWebSocket = data.sessionId !== null && data.sessionId !== undefined;
       const uploadSessionId = typeof window !== 'undefined' ? 
         new URLSearchParams(window.location.search).get('sessionId') || 
         sessionStorage.getItem('websocketSessionId') : null;
       
-      if (uploadSessionId) {
-        // This is a phone upload - image will be sent to the computer's session
+      if (wasSentViaWebSocket && uploadSessionId) {
+        // This is a phone upload - image was successfully sent to the computer's session
         // Just show success message, don't redirect or store in sessionStorage
         console.log('[Upload] Phone upload detected, image sent to session:', uploadSessionId);
         console.log('[Upload] Message from server:', data.message);
         // The image has already been sent to the WebSocket session via the API
         // No need to redirect - the computer will receive the explanation
       } else {
-        // This is a direct upload from the computer - store and redirect to explain page
+        // This is either:
+        // 1. A direct upload from the computer (no sessionId in URL)
+        // 2. A phone upload but WebSocket session wasn't found (fallback)
+        // In both cases, store in sessionStorage for explain page to pick up
+        console.log('[Upload] Storing image in sessionStorage for explain page to pick up');
         sessionStorage.setItem('uploadedImage', JSON.stringify({
           url: data.fileUrl,
           filename: data.filename

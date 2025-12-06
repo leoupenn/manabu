@@ -50,6 +50,7 @@ export default function ExplainPage() {
   const uploadTokenRef = useRef<string | null>(null);
   const currentExplanationRef = useRef<string>('');
   const explanationContainerRef = useRef<HTMLDivElement>(null);
+  const [showNewExplanationToast, setShowNewExplanationToast] = useState(false);
   const wsClientRef = useRef<WebSocketClient | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioQueueRef = useRef<Array<{ chunk: ArrayBuffer; timestamp?: number }>>([]);
@@ -154,6 +155,13 @@ export default function ExplainPage() {
   }, [playbackSpeed]);
 
   useEffect(() => {
+    // Request notification permission on mount (optional, for background notifications)
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {
+        // User denied or error, ignore
+      });
+    }
+
     // Initialize WebSocket client
     const client = new WebSocketClient();
     wsClientRef.current = client;
@@ -167,8 +175,7 @@ export default function ExplainPage() {
       // Request socket ID from server
       client.emit('get-session-id');
       
-      // Request upload token for mobile uploads
-      client.emit('generate-upload-token');
+      // Don't request token yet - wait for session-id to be received first
       
       // Check if there's an uploaded image from the upload page
       const uploadedImageStr = sessionStorage.getItem('uploadedImage');
@@ -201,6 +208,10 @@ export default function ExplainPage() {
       if (typeof window !== 'undefined') {
         sessionStorage.setItem('websocketSessionId', sessionData.sessionId);
       }
+      
+      // Now that we have the session ID, request upload token
+      console.log('[Explain Page] Requesting upload token after receiving session ID');
+      client.emit('generate-upload-token');
     });
 
     // Listen for upload token from server
@@ -299,6 +310,45 @@ export default function ExplainPage() {
         setCurrentPageIndex(updatedPages.length - 1);
         return updatedPages;
       });
+
+      // Show visual toast notification
+      setShowNewExplanationToast(true);
+      setTimeout(() => {
+        setShowNewExplanationToast(false);
+      }, 5000); // Hide after 5 seconds
+
+      // Scroll to top of explanation area when new explanation arrives
+      // Use setTimeout to ensure DOM has updated
+      setTimeout(() => {
+        if (explanationContainerRef.current) {
+          explanationContainerRef.current.scrollIntoView({ 
+            behavior: 'smooth', 
+            block: 'start' 
+          });
+        }
+        // Also try scrolling the window to the explanation area
+        const explanationElement = document.querySelector('[data-explanation-container]');
+        if (explanationElement) {
+          explanationElement.scrollIntoView({ 
+            behavior: 'smooth', 
+            block: 'start' 
+          });
+        }
+      }, 100);
+
+      // Show browser notification if page is in background (optional, requires permission)
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification('New Explanation Ready', {
+            body: 'Your problem explanation is ready!',
+            icon: '/favicon.ico',
+            tag: 'explanation-ready'
+          });
+        } catch (notifError) {
+          // Notification failed, ignore
+          console.log('[Explain Page] Notification not available:', notifError);
+        }
+      }
 
       // Save to history if user is logged in (do this outside state setter)
       // Check both state and ref, and also check token directly as fallback
@@ -806,6 +856,27 @@ export default function ExplainPage() {
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4 md:p-8">
+      {/* Toast notification for new explanations */}
+      {showNewExplanationToast && (
+        <div className="fixed top-4 right-4 z-50 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg animate-slide-in-right flex items-center gap-3">
+          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <div>
+            <p className="font-semibold">New Explanation Ready!</p>
+            <p className="text-sm">Your problem explanation has arrived</p>
+          </div>
+          <button
+            onClick={() => setShowNewExplanationToast(false)}
+            className="ml-2 text-white hover:text-gray-200"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
+      
       <div className="max-w-6xl mx-auto">
         <header className="mb-8 flex items-center justify-between">
           <div>
@@ -905,7 +976,7 @@ export default function ExplainPage() {
               </div>
               
               {currentPage ? (
-                <div ref={explanationContainerRef} className="relative">
+                <div ref={explanationContainerRef} data-explanation-container className="relative">
                   <ExplanationViewer
                     explanation={currentPage.explanation}
                     latex={currentPage.latex}

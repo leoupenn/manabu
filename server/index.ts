@@ -192,19 +192,28 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
           }
         }
         
-        // Socket not found - return error
+        // Socket not found - but this might be a direct upload from the same device
+        // In that case, we'll return success and let the frontend handle it via sessionStorage
         if (!foundSocket) {
-          console.error('[Upload API] No connected socket found for sessionId:', sessionId);
-          return res.status(410).json({ 
-            error: 'Computer session is not connected. Please make sure the explain page is open on your computer and try again.',
-            code: 'SESSION_NOT_FOUND',
-            hint: 'Open the explain page (/) on your computer and scan the QR code again.'
+          console.warn('[Upload API] No connected socket found for sessionId:', sessionId);
+          console.log('[Upload API] This might be a direct upload from the same device - returning success for sessionStorage fallback');
+          
+          // Return success so frontend can store in sessionStorage and redirect to explain page
+          // The explain page will pick it up from sessionStorage
+          return res.json({
+            success: true,
+            fileUrl,
+            filePath,
+            filename: req.file.filename,
+            sessionId: null, // Return null to indicate it wasn't sent via WebSocket
+            message: 'Image uploaded. If the explain page is open, it will pick up the image automatically.'
           });
         }
       }
     }
     
     // No sessionId provided - this is a direct upload from computer
+    // Store in sessionStorage for explain page to pick up
     res.json({
       success: true,
       fileUrl,
@@ -261,9 +270,22 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
     }
     
     // Send image to the WebSocket session
-    const socket = io.sockets.sockets.get(sessionId);
+    let socket = io.sockets.sockets.get(sessionId);
+    
+    // If exact match not found, try case-insensitive match
+    if (!socket || !socket.connected) {
+      console.log('[Upload Token API] Exact socket match not found, trying case-insensitive match...');
+      for (const [socketId, testSocket] of io.sockets.sockets) {
+        if ((socketId === sessionId || socketId.toLowerCase() === sessionId.toLowerCase()) && testSocket.connected) {
+          console.log('[Upload Token API] Found socket with case-insensitive match:', socketId);
+          socket = testSocket;
+          break;
+        }
+      }
+    }
+    
     if (socket && socket.connected) {
-      console.log('[Upload Token API] Sending image to WebSocket session:', sessionId);
+      console.log('[Upload Token API] Sending image to WebSocket session:', socket.id);
       socket.emit('image-upload', {
         url: fileUrl,
         filename: req.file.filename
@@ -278,12 +300,21 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
       });
     } else {
       console.warn('[Upload Token API] Socket not found or disconnected for sessionId:', sessionId);
-      console.log('[Upload Token API] Available sockets:', Array.from(io.sockets.sockets.keys()));
+      const allSocketIds = Array.from(io.sockets.sockets.keys());
+      console.log('[Upload Token API] Available sockets:', allSocketIds);
+      console.log('[Upload Token API] Total connected sockets:', allSocketIds.length);
+      console.log('[Upload Token API] SessionId from token:', sessionId);
+      console.log('[Upload Token API] SessionId type:', typeof sessionId);
+      
+      // Check if any sockets are connected at all
+      const connectedSockets = Array.from(io.sockets.sockets.values()).filter((s: any) => s.connected);
+      console.log('[Upload Token API] Connected sockets count:', connectedSockets.length);
       
       // Session disconnected - return error but token was already consumed (single-use)
       return res.status(410).json({ 
         error: 'Computer session is no longer connected. Please refresh your computer and scan the QR code again.',
-        code: 'SESSION_DISCONNECTED'
+        code: 'SESSION_DISCONNECTED',
+        hint: 'Make sure the explain page is open on your computer and the WebSocket connection is active.'
       });
     }
   } catch (error) {
