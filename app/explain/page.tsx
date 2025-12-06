@@ -154,7 +154,13 @@ export default function ExplainPage() {
       step?: number; 
       isComplete?: boolean; 
       drawingCues?: DrawingCue[];
-      roughJSData?: any;
+      roughJSData?: {
+        shapes?: Array<{
+          type: string;
+          [key: string]: unknown;
+        }>;
+        [key: string]: unknown;
+      };
       audioDuration?: number;
       problem?: string; // For image uploads, this contains the problem text
     }) => {
@@ -402,7 +408,12 @@ export default function ExplainPage() {
 
       try {
         if (!audioContextRef.current) {
-          audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+          const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+          if (AudioContextClass) {
+            audioContextRef.current = new AudioContextClass();
+          } else {
+            throw new Error('AudioContext is not supported in this browser');
+          }
         }
 
         const audioContext = audioContextRef.current;
@@ -422,15 +433,15 @@ export default function ExplainPage() {
             return c;
           }
           if (c && typeof c === 'object' && 'chunk' in c) {
-            const chunk = (c as any).chunk;
-            if (chunk instanceof ArrayBuffer) {
-              return chunk;
+            const chunkObj = c as { chunk: unknown };
+            if (chunkObj.chunk instanceof ArrayBuffer) {
+              return chunkObj.chunk;
             }
-            console.warn(`Chunk ${index} has invalid format:`, typeof chunk);
+            console.warn(`Chunk ${index} has invalid format:`, typeof chunkObj.chunk);
           }
           console.warn(`Chunk ${index} has unexpected format:`, typeof c, c);
-          return null as any;
-        }).filter(c => c !== null && c !== undefined);
+          return null;
+        }).filter((c): c is ArrayBuffer => c !== null && c !== undefined);
         
         if (chunks.length === 0) {
           console.error('No valid audio chunks found in queue');

@@ -1,5 +1,9 @@
 declare module 'gsap' {
   export interface TweenVars {
+    opacity?: number;
+    duration?: number;
+    ease?: string;
+    overwrite?: boolean | string;
     [key: string]: any;
   }
 
@@ -19,7 +23,6 @@ declare module 'gsap' {
 
   export function to(
     target: any,
-    duration: number,
     vars: TweenVars
   ): Tween;
 

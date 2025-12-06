@@ -1,4 +1,4 @@
-    'use client';
+'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import rough from 'roughjs';
@@ -33,7 +33,7 @@ export default function AnimatedDrawing({
   onCueComplete
 }: AnimatedDrawingProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const roughGeneratorRef = useRef<any>(null);
+  const roughGeneratorRef = useRef<ReturnType<typeof rough.canvas> | null>(null);
   const drawnCuesRef = useRef<Set<number>>(new Set());
   const [isInitialized, setIsInitialized] = useState(false);
 
@@ -87,7 +87,7 @@ export default function AnimatedDrawing({
     });
   }, [currentTime, cues, isInitialized, onCueComplete]);
 
-  const drawCue = (cue: DrawingCue, ctx: CanvasRenderingContext2D, generator: any) => {
+  const drawCue = (cue: DrawingCue, ctx: CanvasRenderingContext2D, generator: ReturnType<typeof rough.canvas>) => {
     const style = cue.data.style || 'hand-drawn';
     const color = cue.data.color || '#3b82f6';
     const lineWidth = cue.data.lineWidth || 2;

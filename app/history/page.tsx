@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { getCurrentUser, User } from '@/lib/auth';
 import {
@@ -35,21 +35,11 @@ export default function HistoryPage() {
   const [editingFolder, setEditingFolder] = useState<HistoryFolder | null>(null);
   const [draggedItem, setDraggedItem] = useState<{ type: 'session' | 'folder'; id: number } | null>(null);
   const [showFolderImageUpload, setShowFolderImageUpload] = useState<number | null>(null);
+  const [imageLoadErrors, setImageLoadErrors] = useState<Set<number>>(new Set());
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    getCurrentUser().then((currentUser) => {
-      if (!currentUser) {
-        router.push('/login');
-      } else {
-        setUser(currentUser);
-        loadData();
-      }
-    });
-  }, [router, currentFolderId]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [sessionsData, foldersData] = await Promise.all([
@@ -63,7 +53,18 @@ export default function HistoryPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentFolderId]);
+
+  useEffect(() => {
+    getCurrentUser().then((currentUser) => {
+      if (!currentUser) {
+        router.push('/login');
+      } else {
+        setUser(currentUser);
+        loadData();
+      }
+    });
+  }, [router, loadData]);
 
   const handleViewSession = async (sessionId: number) => {
     try {
@@ -208,6 +209,7 @@ export default function HistoryPage() {
     };
     
     loadBreadcrumbs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentFolderId]);
 
   const formatDate = (dateString: string) => {
@@ -257,22 +259,24 @@ export default function HistoryPage() {
                selectedSession.initialProblem.startsWith('https://') || 
                selectedSession.initialProblem.startsWith('/uploads/') ? (
                 // Display as image
-                <div className="mt-2">
-                  <img 
-                    src={selectedSession.initialProblem} 
-                    alt="Problem image"
-                    className="max-w-full h-auto rounded-lg border border-gray-200 shadow-sm"
-                    onError={(e) => {
-                      // If image fails to load, show as text
-                      const target = e.target as HTMLImageElement;
-                      target.style.display = 'none';
-                      const parent = target.parentElement;
-                      if (parent) {
-                        parent.innerHTML = `<p class="text-blue-800">${selectedSession.initialProblem}</p>`;
-                      }
-                    }}
-                  />
-                </div>
+                imageLoadErrors.has(selectedSession.id) ? (
+                  // Image failed to load, show as text
+                  <div className="text-blue-800 whitespace-pre-wrap">
+                    <TextWithLaTeX text={selectedSession.initialProblem} />
+                  </div>
+                ) : (
+                  <div className="mt-2">
+                    <img 
+                      src={selectedSession.initialProblem} 
+                      alt="Problem image"
+                      className="max-w-full h-auto rounded-lg border border-gray-200 shadow-sm"
+                      onError={() => {
+                        // If image fails to load, mark this session's image as failed
+                        setImageLoadErrors(prev => new Set(prev).add(selectedSession.id));
+                      }}
+                    />
+                  </div>
+                )
               ) : (
                 // Display as text
                 <div className="text-blue-800 whitespace-pre-wrap">
