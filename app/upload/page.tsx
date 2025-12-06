@@ -8,7 +8,10 @@ export default function UploadPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploaded, setUploaded] = useState(false);
   const [uploadUrl, setUploadUrl] = useState<string>('');
+  const [preview, setPreview] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -49,16 +52,30 @@ export default function UploadPage() {
     setUploadUrl(uploadPageUrl);
   }, []);
 
-  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const handleFileSelect = async (file: File) => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Please select an image file');
+      setError('Please select an image file');
       return;
     }
 
+    // Check file size (10MB limit)
+    if (file.size > 10 * 1024 * 1024) {
+      setError('File size must be less than 10MB');
+      return;
+    }
+
+    // Show preview
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setPreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+
+    setError(null);
     setIsUploading(true);
+
     try {
       const formData = new FormData();
       formData.append('image', file);
@@ -111,14 +128,30 @@ export default function UploadPage() {
       }, 2000);
     } catch (error) {
       console.error('Upload error:', error);
+      setError(error instanceof Error ? error.message : 'Failed to upload image');
       if (error instanceof TypeError && error.message.includes('fetch')) {
-        alert('Failed to connect to backend server. Make sure the backend is running on port 3001.');
-      } else {
-        alert(`Failed to upload image: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        setError('Failed to connect to backend server. Make sure the backend is running.');
       }
     } finally {
       setIsUploading(false);
     }
+  };
+
+  const handleFileInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      handleFileSelect(file);
+    }
+    // Reset input so same file can be selected again
+    event.target.value = '';
+  };
+
+  const handleCameraClick = () => {
+    cameraInputRef.current?.click();
+  };
+
+  const handleFileClick = () => {
+    fileInputRef.current?.click();
   };
 
   return (
