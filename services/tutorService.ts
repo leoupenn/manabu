@@ -25,21 +25,31 @@ class TutorService {
     conversationHistory: any[],
     currentExplanation?: string
   ): Promise<TutorResponse> {
+    console.log('[TutorService] ===== getResponse CALLED =====');
+    console.log('[TutorService] Conversation history length:', conversationHistory.length);
+    console.log('[TutorService] Last message:', conversationHistory[conversationHistory.length - 1]);
+    
     const lastMessage = conversationHistory[conversationHistory.length - 1];
     
     if (!lastMessage || lastMessage.type !== 'question') {
+      console.warn('[TutorService] ⚠️ Last message is not a question, falling back to generateExplanation');
+      console.warn('[TutorService] Last message type:', lastMessage?.type);
+      console.warn('[TutorService] Last message content:', lastMessage?.content?.substring(0, 100));
       // Fallback for non-question messages
       return this.generateExplanation(conversationHistory, currentExplanation);
     }
 
     const question = lastMessage.content;
+    console.log('[TutorService] ✅ Processing question:', question.substring(0, 200));
 
     // Use GPT-4o for conversational layer (handles greetings, simple questions, etc.)
     try {
+      console.log('[TutorService] Calling GPT service...');
       const gptResponse = await gptService.getConversationalResponse(
         conversationHistory,
         currentExplanation
       );
+      console.log('[TutorService] ✅ GPT response received');
 
       // Validate GPT response
       if (!gptResponse || !gptResponse.text || !gptResponse.text.trim()) {
@@ -122,10 +132,25 @@ class TutorService {
         needsDiagram: false
       };
     } catch (gptError) {
-      console.error('[TutorService] GPT-4o API error:', gptError);
-      console.error('[TutorService] Error details:', gptError instanceof Error ? gptError.message : String(gptError));
+      console.error('[TutorService] ===== GPT-4o API ERROR =====');
+      console.error('[TutorService] Error type:', gptError?.constructor?.name);
+      console.error('[TutorService] Error message:', gptError instanceof Error ? gptError.message : String(gptError));
+      console.error('[TutorService] Error stack:', gptError instanceof Error ? gptError.stack : 'N/A');
+      
+      // Check for specific error types
+      const errorMsg = (gptError instanceof Error ? gptError.message : String(gptError)).toLowerCase();
+      if (errorMsg.includes('api key') || errorMsg.includes('openai') || errorMsg.includes('authentication')) {
+        console.error('[TutorService] ❌ OPENAI_API_KEY may not be set or invalid!');
+        console.error('[TutorService] Please check your .env file or environment variables');
+        console.error('[TutorService] Get your API key at: https://platform.openai.com/api-keys');
+      } else if (errorMsg.includes('rate limit')) {
+        console.error('[TutorService] ❌ Rate limit exceeded. Please wait before trying again.');
+      } else if (errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('connection')) {
+        console.error('[TutorService] ❌ Network error. Check your internet connection.');
+      }
       
       // Fallback to generic explanation
+      console.warn('[TutorService] ⚠️ Falling back to generateExplanation due to GPT error');
       const fallbackResponse = this.generateExplanation(conversationHistory, currentExplanation);
       
       // Ensure fallback also has valid text
@@ -138,6 +163,7 @@ class TutorService {
         };
       }
       
+      console.warn('[TutorService] ⚠️ Returning fallback explanation (generic template)');
       return fallbackResponse;
     }
   }
