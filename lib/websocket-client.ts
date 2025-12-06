@@ -1,21 +1,64 @@
 import { io, Socket } from 'socket.io-client';
 
+// Get WebSocket URL - derive from API URL or use env var
+function getWebSocketUrl(): string {
+  // First, try NEXT_PUBLIC_WS_URL directly
+  const envWsUrl = 
+    process.env.NEXT_PUBLIC_WS_URL || 
+    (typeof window !== 'undefined' && (window as any).__NEXT_DATA__?.env?.NEXT_PUBLIC_WS_URL) ||
+    (typeof window !== 'undefined' && (window as any).__ENV__?.NEXT_PUBLIC_WS_URL);
+  
+  if (envWsUrl && envWsUrl.trim()) {
+    const cleanUrl = envWsUrl.trim().replace(/\/$/, '');
+    console.log('[WebSocket URL] Using NEXT_PUBLIC_WS_URL:', cleanUrl);
+    return cleanUrl;
+  }
+  
+  // If WS URL not set, derive from API URL
+  const envApiUrl = 
+    process.env.NEXT_PUBLIC_API_URL || 
+    (typeof window !== 'undefined' && (window as any).__NEXT_DATA__?.env?.NEXT_PUBLIC_API_URL) ||
+    (typeof window !== 'undefined' && (window as any).__ENV__?.NEXT_PUBLIC_API_URL);
+  
+  if (envApiUrl && envApiUrl.trim()) {
+    // Convert http:// to ws:// or https:// to wss://
+    const wsUrl = envApiUrl.trim().replace(/\/$/, '').replace(/^http/, 'ws');
+    console.log('[WebSocket URL] Derived from NEXT_PUBLIC_API_URL:', wsUrl);
+    return wsUrl;
+  }
+  
+  // Fallback to localhost for development
+  if (typeof window !== 'undefined') {
+    const origin = window.location.origin;
+    if (origin.includes('localhost')) {
+      console.log('[WebSocket URL] Localhost detected, using ws://localhost:3001');
+      return 'ws://localhost:3001';
+    }
+    
+    // Production fallback - should not happen if env vars are set
+    console.error('[WebSocket URL] WARNING: NEXT_PUBLIC_WS_URL and NEXT_PUBLIC_API_URL are not set!');
+    console.error('[WebSocket URL] This will cause WebSocket connection failures.');
+    console.error('[WebSocket URL] Please set NEXT_PUBLIC_WS_URL or NEXT_PUBLIC_API_URL in Vercel environment variables and redeploy.');
+    
+    // Don't use custom domain as fallback - that's wrong
+    // Return empty string to force error
+    return '';
+  }
+  
+  return 'ws://localhost:3001';
+}
+
 export class WebSocketClient {
   private socket: Socket | null = null;
   private url: string;
   private listeners: Map<string, ((...args: unknown[]) => void)[]> = new Map();
 
   constructor(url?: string) {
-    // Use WebSocket URL from env or construct from current origin
-    const wsUrl = url || process.env.NEXT_PUBLIC_WS_URL;
-    if (wsUrl) {
-      // Convert http:// to ws:// or https:// to wss://
-      this.url = wsUrl.replace(/^http/, 'ws');
-    } else {
-      // Default to localhost
-      this.url = typeof window !== 'undefined' 
-        ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.hostname}:3001`
-        : 'ws://localhost:3001';
+    // Use provided URL, or get from environment/config
+    this.url = url || getWebSocketUrl();
+    
+    if (!this.url) {
+      console.error('[WebSocket Client] No WebSocket URL available. Connection will fail.');
     }
   }
 
@@ -24,8 +67,16 @@ export class WebSocketClient {
       return;
     }
 
-    // Socket.IO uses HTTP/HTTPS URLs, not ws://
-    const httpUrl = this.url.replace(/^ws/, 'http');
+    if (!this.url) {
+      console.error('[WebSocket Client] Cannot connect: No WebSocket URL configured. Please set NEXT_PUBLIC_WS_URL or NEXT_PUBLIC_API_URL in Vercel environment variables and redeploy.');
+      return;
+    }
+
+    // Socket.IO uses HTTP/HTTPS URLs, not ws:// or wss://
+    // Convert ws:// to http:// and wss:// to https://
+    const httpUrl = this.url.replace(/^wss?/, (match) => match === 'wss' ? 'https' : 'http');
+    
+    console.log('[WebSocket Client] Connecting to:', httpUrl);
     
     // Get auth token for WebSocket connection
     const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;

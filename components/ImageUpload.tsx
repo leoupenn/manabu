@@ -15,8 +15,23 @@ export default function ImageUpload({ onImageUpload, uploadEndpoint = '/api/uplo
 
   useEffect(() => {
     // Generate upload URL for QR code - point to backend server
-    const wsUrl = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:3001';
-    const backendUrl = wsUrl.replace(/^ws:/, 'http:').replace(/^wss:/, 'https:');
+    // Use API URL, not WebSocket URL
+    const apiUrl = 
+      process.env.NEXT_PUBLIC_API_URL || 
+      (typeof window !== 'undefined' && (window as any).__NEXT_DATA__?.env?.NEXT_PUBLIC_API_URL) ||
+      (typeof window !== 'undefined' && (window as any).__ENV__?.NEXT_PUBLIC_API_URL);
+    
+    let backendUrl: string;
+    if (apiUrl && apiUrl.trim()) {
+      backendUrl = apiUrl.trim().replace(/\/$/, '');
+    } else if (typeof window !== 'undefined' && window.location.origin.includes('localhost')) {
+      backendUrl = 'http://localhost:3001';
+    } else {
+      // Fallback - should not happen in production
+      console.error('[ImageUpload] NEXT_PUBLIC_API_URL not set');
+      backendUrl = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001';
+    }
+    
     const fullUrl = `${backendUrl}${uploadEndpoint}`;
     setUploadUrl(fullUrl);
   }, [uploadEndpoint]);
