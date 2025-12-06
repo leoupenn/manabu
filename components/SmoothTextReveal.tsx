@@ -11,6 +11,7 @@ interface SmoothTextRevealProps {
   audioTime?: number; // Current audio playback time for sync
   onRevealProgress?: (progress: number) => void;
   className?: string;
+  speedMultiplier?: number; // Speed multiplier for text reveal (0.5x to 2.0x)
 }
 
 export default function SmoothTextReveal({
