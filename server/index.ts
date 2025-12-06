@@ -73,6 +73,9 @@ const io = new Server(httpServer, {
   cors: corsOptions
 });
 
+// Store io globally so upload endpoint can access it
+(global as any).ioInstance = io;
+
 app.use(cors(corsOptions));
 app.use(express.json());
 
@@ -125,16 +128,23 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
     
     // If sessionId is provided, send image to that WebSocket session
     if (sessionId) {
-      const { setupWebSocket } = await import('./websocket');
       const io = (global as any).ioInstance;
       
       if (io) {
         console.log('[Upload API] Sending image to WebSocket session:', sessionId);
-        io.to(sessionId).emit('image-upload', {
-          url: fileUrl,
-          filename: req.file.filename
-        });
-        console.log('[Upload API] Image sent to WebSocket session');
+        // Emit to the specific socket by ID
+        const socket = io.sockets.sockets.get(sessionId);
+        if (socket) {
+          console.log('[Upload API] Socket found, emitting image-upload event');
+          socket.emit('image-upload', {
+            url: fileUrl,
+            filename: req.file.filename
+          });
+          console.log('[Upload API] Image sent to WebSocket session');
+        } else {
+          console.warn('[Upload API] Socket not found for sessionId:', sessionId);
+          console.log('[Upload API] Available socket IDs:', Array.from(io.sockets.sockets.keys()));
+        }
       } else {
         console.warn('[Upload API] WebSocket server not available, cannot route to session');
       }
