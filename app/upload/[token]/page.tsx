@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useParams } from 'next/navigation';
+import Image from 'next/image';
 
 export default function MobileUploadPage() {
   const params = useParams();
@@ -159,10 +160,13 @@ export default function MobileUploadPage() {
             {/* Preview Section */}
             {preview && (
               <div className="relative w-full">
-                <img 
+                <Image 
                   src={preview} 
                   alt="Preview" 
+                  width={800}
+                  height={600}
                   className="w-full h-auto rounded-lg border-2 border-gray-200"
+                  unoptimized
                 />
                 {isUploading && (
                   <div className="absolute inset-0 bg-black bg-opacity-50 rounded-lg flex items-center justify-center">

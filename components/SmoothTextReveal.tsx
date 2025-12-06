@@ -36,39 +36,6 @@ export default function SmoothTextReveal({
   const revealSpeedRef = useRef<number>(0);
   const lastTextRef = useRef<string>('');
 
-  // Update pause ref when prop changes
-  useEffect(() => {
-    const wasPaused = isPausedRef.current;
-    isPausedRef.current = isPaused;
-
-    if (isPaused && !wasPaused) {
-      // Just paused - store current time
-      if (startTimeRef.current !== null) {
-        pausedTimeRef.current += (performance.now() - startTimeRef.current) / 1000;
-        startTimeRef.current = null;
-      }
-      // Pause GSAP animation
-      if (gsapFadeAnimRef.current) {
-        gsapFadeAnimRef.current.pause();
-      }
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = null;
-      }
-    } else if (!isPaused && wasPaused) {
-      // Just resumed - restart animation
-      startTimeRef.current = performance.now();
-      // Resume GSAP animation
-      if (gsapFadeAnimRef.current) {
-        gsapFadeAnimRef.current.resume();
-      }
-      if (revealedLength < text.length) {
-        startAnimation();
-      }
-    }
-  }, [isPaused, revealedLength, text.length, startAnimation]);
-
-
   // Calculate reveal speed (characters per second)
   // Use a smoother, more natural reading speed
   // Apply speed multiplier to adjust reveal speed
@@ -92,6 +59,7 @@ export default function SmoothTextReveal({
     revealSpeedRef.current = revealSpeed;
   }, [revealSpeed]);
 
+  // Define startAnimation before it's used in useEffect
   const startAnimation = useCallback(() => {
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
@@ -148,6 +116,38 @@ export default function SmoothTextReveal({
 
     animationFrameRef.current = requestAnimationFrame(animate);
   }, [text, onRevealProgress]);
+
+  // Update pause ref when prop changes
+  useEffect(() => {
+    const wasPaused = isPausedRef.current;
+    isPausedRef.current = isPaused;
+
+    if (isPaused && !wasPaused) {
+      // Just paused - store current time
+      if (startTimeRef.current !== null) {
+        pausedTimeRef.current += (performance.now() - startTimeRef.current) / 1000;
+        startTimeRef.current = null;
+      }
+      // Pause GSAP animation
+      if (gsapFadeAnimRef.current) {
+        gsapFadeAnimRef.current.pause();
+      }
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+    } else if (!isPaused && wasPaused) {
+      // Just resumed - restart animation
+      startTimeRef.current = performance.now();
+      // Resume GSAP animation
+      if (gsapFadeAnimRef.current) {
+        gsapFadeAnimRef.current.resume();
+      }
+      if (revealedLength < text.length) {
+        startAnimation();
+      }
+    }
+  }, [isPaused, revealedLength, text.length, startAnimation]);
 
   // Animate text container with smooth fade-in as text reveals
   useEffect(() => {

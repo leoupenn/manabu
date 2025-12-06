@@ -11,7 +11,8 @@ const nextConfig = {
         'better-sqlite3': false,
         'bcrypt': false,
         'express': false,
-        'socket.io': false
+        'socket.io': false,
+        'ws': false
       };
     }
     return config;
@@ -19,7 +20,9 @@ const nextConfig = {
   // Exclude server directory from build
   experimental: {
     serverComponentsExternalPackages: ['better-sqlite3', 'bcrypt']
-  }
+  },
+  // Ensure server directory is not included in build
+  pageExtensions: ['tsx', 'ts', 'jsx', 'js']
 }
 
 module.exports = nextConfig

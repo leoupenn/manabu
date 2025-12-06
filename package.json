@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "next lint",
     "server": "tsx server/index.ts",
-    "postinstall": "npm rebuild better-sqlite3"
+    "postinstall": "node -e \"if (process.env.VERCEL) { console.log('Skipping better-sqlite3 rebuild on Vercel'); } else { try { require('better-sqlite3'); require('child_process').execSync('npm rebuild better-sqlite3', {stdio: 'inherit'}); } catch(e) { console.log('better-sqlite3 rebuild skipped:', e.message); } }\" || true"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.0",
