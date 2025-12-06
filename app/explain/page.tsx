@@ -1,4 +1,4 @@
-'use client';
+  'use client';
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -413,16 +413,39 @@ export default function ExplainPage() {
       const newPageIndex = pagesRef.current.length;
 
       // Add the new page to the pages array and update current page index
-      console.log('[Explain Page] Adding page to state, current pages count:', pagesRef.current.length);
+      console.log('[Explain Page] ===== ADDING PAGE TO STATE =====');
+      console.log('[Explain Page] Current pages count (ref):', pagesRef.current.length);
+      console.log('[Explain Page] Current pages count (state):', pages.length);
+      console.log('[Explain Page] Current page index:', currentPageIndex);
+      
       setPages(prevPages => {
         const updatedPages = [...prevPages, newPage];
         pagesRef.current = updatedPages; // Update ref
         const newIndex = updatedPages.length - 1;
-        console.log('[Explain Page] Setting current page index to:', newIndex);
-        console.log('[Explain Page] Total pages after add:', updatedPages.length);
+        console.log('[Explain Page] Inside setPages callback:');
+        console.log('[Explain Page] - Previous pages count:', prevPages.length);
+        console.log('[Explain Page] - Updated pages count:', updatedPages.length);
+        console.log('[Explain Page] - New page index:', newIndex);
+        console.log('[Explain Page] - Setting currentPageIndex to:', newIndex);
         setCurrentPageIndex(newIndex);
+        console.log('[Explain Page] - State updates called');
         return updatedPages;
       });
+      
+      // Verify state update after a delay
+      setTimeout(() => {
+        console.log('[Explain Page] ===== STATE UPDATE VERIFICATION =====');
+        console.log('[Explain Page] Pages count (ref):', pagesRef.current.length);
+        console.log('[Explain Page] Current page index should be:', pagesRef.current.length - 1);
+        if (pagesRef.current.length > 0) {
+          const lastPage = pagesRef.current[pagesRef.current.length - 1];
+          console.log('[Explain Page] Last page:', {
+            id: lastPage.id,
+            explanationLength: lastPage.explanation.length,
+            explanationPreview: lastPage.explanation.substring(0, 100)
+          });
+        }
+      }, 300);
       
       // Log after state update (use setTimeout to check after React has processed it)
       setTimeout(() => {
@@ -872,13 +895,27 @@ export default function ExplainPage() {
     // Set up the explanation handler (MUST be after processExplanation is defined)
     client.on('explanation', (data: unknown) => {
       console.log('[Explain Page] ===== EXPLANATION EVENT RECEIVED =====');
+      console.log('[Explain Page] Timestamp:', new Date().toISOString());
       console.log('[Explain Page] WebSocket client connected:', client.isConnected());
+      console.log('[Explain Page] Current session ID:', websocketSessionIdRef.current);
+      console.log('[Explain Page] Current pages count:', pagesRef.current.length);
+      console.log('[Explain Page] Current page index:', currentPageIndex);
       console.log('[Explain Page] Explanation data received:', {
         type: typeof data,
         isObject: typeof data === 'object' && data !== null,
-        keys: typeof data === 'object' && data !== null ? Object.keys(data as object) : []
+        keys: typeof data === 'object' && data !== null ? Object.keys(data as object) : [],
+        hasText: typeof data === 'object' && data !== null ? !!(data as any).text : false,
+        textLength: typeof data === 'object' && data !== null ? (data as any).text?.length : 0
       });
-      processExplanation(data);
+      console.log('[Explain Page] Calling processExplanation...');
+      try {
+        processExplanation(data);
+        console.log('[Explain Page] processExplanation completed successfully');
+      } catch (error) {
+        console.error('[Explain Page] ===== ERROR IN processExplanation =====');
+        console.error('[Explain Page] Error:', error);
+        console.error('[Explain Page] Error stack:', error instanceof Error ? error.stack : 'N/A');
+      }
     });
     console.log('[Explain Page] Explanation handler registered successfully');
     

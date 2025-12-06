@@ -6,7 +6,7 @@ import cors from 'cors';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import { setupWebSocket } from './websocket';
+import { setupWebSocket, processImageUpload } from './websocket';
 import { registerUser, loginUser, getAuthUser } from './auth';
 import { historyDb, folderDb, userDb, initializeDatabase } from './database';
 import { generateSessionName } from '../services/sessionNameGenerator';
@@ -209,12 +209,15 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
       const socket = io.sockets.sockets.get(sessionId);
       
       if (socket && socket.connected) {
-        console.log('[Upload API] Socket found and connected, emitting image-upload event');
-        socket.emit('image-upload', {
+        console.log('[Upload API] Socket found and connected, processing image upload');
+        // Process the image upload directly
+        processImageUpload(sessionId, {
           url: fileUrl,
           filename: req.file.filename
+        }, socket).catch((error) => {
+          console.error('[Upload API] Error processing image upload:', error);
         });
-        console.log('[Upload API] Image sent to WebSocket session successfully');
+        console.log('[Upload API] Image processing started successfully');
         
         res.json({
           success: true,
@@ -238,11 +241,14 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
         for (const [socketId, testSocket] of io.sockets.sockets) {
           if ((socketId === sessionId || socketId.toLowerCase() === sessionId.toLowerCase()) && testSocket.connected) {
             console.log('[Upload API] Found socket with case-insensitive match:', socketId);
-            testSocket.emit('image-upload', {
+            // Process the image upload directly
+            processImageUpload(socketId, {
               url: fileUrl,
               filename: req.file.filename
+            }, testSocket).catch((error) => {
+              console.error('[Upload API] Error processing image upload:', error);
             });
-            console.log('[Upload API] Image sent to matched socket');
+            console.log('[Upload API] Image processing started for matched socket');
             foundSocket = true;
             
             res.json({
@@ -457,22 +463,26 @@ app.post('/api/upload/token/:token', (req, res, next) => {
       console.log('[Upload Token API] Image URL:', fileUrl);
       console.log('[Upload Token API] Filename:', req.file.filename);
       
-      // Emit the image-upload event to trigger processing
-      // This will be handled by the socket.on('image-upload') handler in websocket.ts
+      // Process the image upload directly (this will analyze the image and emit the explanation)
       // The explanation will be sent back to THIS specific socket (the computer)
-      console.log('[Upload Token API] ===== EMITTING IMAGE-UPLOAD EVENT =====');
+      console.log('[Upload Token API] ===== PROCESSING IMAGE UPLOAD =====');
       console.log('[Upload Token API] Socket ID:', socket.id);
       console.log('[Upload Token API] Socket connected:', socket.connected);
       console.log('[Upload Token API] Image URL:', fileUrl);
       console.log('[Upload Token API] Filename:', req.file.filename);
       
-      socket.emit('image-upload', {
+      // Process the image asynchronously - don't wait for it to complete
+      // The explanation will be sent via WebSocket when ready
+      processImageUpload(sessionId, {
         url: fileUrl,
         filename: req.file.filename
+      }, socket).catch((error) => {
+        console.error('[Upload Token API] Error processing image upload:', error);
+        // Error was already sent to the client via socket.emit('error', ...) in processImageUpload
       });
       
-      console.log('[Upload Token API] Image-upload event emitted successfully');
-      console.log('[Upload Token API] Waiting for WebSocket handler to process and send explanation back...');
+      console.log('[Upload Token API] Image processing started successfully');
+      console.log('[Upload Token API] Explanation will be sent via WebSocket when ready');
       
       // Token was already consumed above after file validation
       // This ensures single-use semantics even if socket operations fail

@@ -97,19 +97,39 @@ export default function MobileUploadPage() {
       formData.append('image', file);
       console.log('[Mobile Upload] FormData created, has image:', formData.has('image'));
 
-      // Get API URL
+      // Get API URL - CRITICAL: Must use backend server, not Vercel
       const apiUrl = 
         process.env.NEXT_PUBLIC_API_URL || 
         (typeof window !== 'undefined' && (window as any).__NEXT_DATA__?.env?.NEXT_PUBLIC_API_URL) ||
         (typeof window !== 'undefined' && (window as any).__ENV__?.NEXT_PUBLIC_API_URL);
       
+      console.log('[Mobile Upload] ===== API URL DETECTION =====');
+      console.log('[Mobile Upload] process.env.NEXT_PUBLIC_API_URL:', process.env.NEXT_PUBLIC_API_URL || 'NOT SET');
+      console.log('[Mobile Upload] window.__NEXT_DATA__?.env?.NEXT_PUBLIC_API_URL:', typeof window !== 'undefined' ? (window as any).__NEXT_DATA__?.env?.NEXT_PUBLIC_API_URL || 'NOT SET' : 'N/A');
+      console.log('[Mobile Upload] window.__ENV__?.NEXT_PUBLIC_API_URL:', typeof window !== 'undefined' ? (window as any).__ENV__?.NEXT_PUBLIC_API_URL || 'NOT SET' : 'N/A');
+      console.log('[Mobile Upload] Detected apiUrl:', apiUrl || 'NOT FOUND');
+      console.log('[Mobile Upload] Current window.origin:', typeof window !== 'undefined' ? window.location.origin : 'N/A');
+      
       let backendUrl: string;
       if (apiUrl && apiUrl.trim()) {
         backendUrl = apiUrl.trim().replace(/\/$/, '');
+        console.log('[Mobile Upload] Using NEXT_PUBLIC_API_URL:', backendUrl);
       } else if (typeof window !== 'undefined' && window.location.origin.includes('localhost')) {
         backendUrl = 'http://localhost:3001';
+        console.log('[Mobile Upload] Localhost detected, using:', backendUrl);
       } else {
-        backendUrl = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001';
+        // CRITICAL ERROR: In production, we MUST have NEXT_PUBLIC_API_URL set
+        // Falling back to window.location.origin sends to Vercel, which doesn't have the upload endpoint
+        const fallbackUrl = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001';
+        console.error('[Mobile Upload] ===== CRITICAL ERROR =====');
+        console.error('[Mobile Upload] NEXT_PUBLIC_API_URL is NOT SET!');
+        console.error('[Mobile Upload] Fallback URL would be:', fallbackUrl);
+        console.error('[Mobile Upload] This will cause uploads to fail because Vercel does not have the upload endpoint');
+        console.error('[Mobile Upload] SOLUTION: Set NEXT_PUBLIC_API_URL in Vercel environment variables');
+        setStatus('error');
+        setErrorMessage(`Configuration Error: Backend server URL is not configured. Please set NEXT_PUBLIC_API_URL in Vercel environment variables to your backend server URL (e.g., https://your-backend.onrender.com).`);
+        setIsUploading(false);
+        return;
       }
 
       // Upload to backend with token (no auth required)
@@ -195,13 +215,17 @@ export default function MobileUploadPage() {
         }
         
         // Handle specific error codes
-        if (errorData.code === 'INVALID_TOKEN') {
+        if (response.status === 404) {
+          throw new Error(`Upload endpoint not found (404). The request may be going to the wrong server. Backend URL used: ${backendUrl}. Please check that NEXT_PUBLIC_API_URL is set correctly in Vercel.`);
+        } else if (response.status === 405) {
+          throw new Error(`Method not allowed (405). The request may be going to Vercel instead of the backend server. Backend URL used: ${backendUrl}. Please check that NEXT_PUBLIC_API_URL is set correctly.`);
+        } else if (errorData.code === 'INVALID_TOKEN') {
           throw new Error('This upload link has expired or been used. Please scan the QR code again on your computer.');
         } else if (errorData.code === 'SESSION_DISCONNECTED') {
           throw new Error('Your computer session is no longer connected. Please refresh your computer and scan the QR code again.');
         }
         
-        throw new Error(errorData.error || `Upload failed with status ${response.status}`);
+        throw new Error(errorData.error || `Upload failed with status ${response.status}. Backend URL: ${backendUrl}`);
       }
 
       console.log('[Mobile Upload] Response OK, parsing JSON...');

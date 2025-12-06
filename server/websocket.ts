@@ -11,6 +11,312 @@ import { userDb } from '../server/database';
 
 const sessions = new Map<string, SessionState>();
 
+// Store reference to io for use in processImageUpload
+let ioInstance: SocketIOServer | null = null;
+
+/**
+ * Process image upload and emit explanation to the correct socket
+ * This function can be called directly from HTTP endpoints or from socket handlers
+ */
+export async function processImageUpload(
+  sessionId: string,
+  imageData: { url: string; filename: string },
+  targetSocket?: any
+): Promise<void> {
+  console.log('[processImageUpload] ===== STARTING IMAGE PROCESSING =====');
+  console.log('[processImageUpload] Session ID:', sessionId);
+  console.log('[processImageUpload] Image data:', imageData);
+  
+  if (!ioInstance) {
+    throw new Error('WebSocket server not initialized. Call setupWebSocket first.');
+  }
+  
+  // Get the correct socket - use provided socket or find by sessionId
+  let finalSocket = targetSocket;
+  if (!finalSocket) {
+    finalSocket = ioInstance.sockets.sockets.get(sessionId);
+  }
+  
+  if (!finalSocket) {
+    console.error('[processImageUpload] Socket not found for sessionId:', sessionId);
+    console.error('[processImageUpload] Available sockets:', Array.from(ioInstance.sockets.sockets.keys()));
+    throw new Error(`Socket not found for sessionId: ${sessionId}`);
+  }
+  
+  if (!finalSocket.connected) {
+    console.error('[processImageUpload] Socket is not connected:', sessionId);
+    throw new Error(`Socket ${sessionId} is not connected`);
+  }
+  
+  console.log('[processImageUpload] Using socket:', finalSocket.id);
+  console.log('[processImageUpload] Socket connected:', finalSocket.connected);
+  
+  const session = sessions.get(sessionId);
+  if (!session) {
+    console.error('[processImageUpload] No session found for sessionId:', sessionId);
+    console.error('[processImageUpload] Available sessions:', Array.from(sessions.keys()));
+    throw new Error(`Session not found for sessionId: ${sessionId}`);
+  }
+  console.log('[processImageUpload] Session found, proceeding with image analysis');
+
+  try {
+    console.log('[processImageUpload] Processing image upload...');
+    
+    // Convert relative URL to full URL if needed
+    let imageUrl = imageData.url;
+    let fullImageUrl = imageUrl; // Store full URL for history
+    if (imageUrl.startsWith('/')) {
+      // Get the backend URL from environment or default to localhost
+      const backendUrl = process.env.NEXT_PUBLIC_ORIGIN || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      fullImageUrl = `${backendUrl}${imageUrl}`;
+      imageUrl = fullImageUrl;
+    }
+    
+    console.log('[processImageUpload] Analyzing image at URL:', imageUrl);
+    
+    const response = await tutorService.analyzeImage(imageUrl);
+    console.log('[processImageUpload] Image analysis complete, problem length:', response.problem?.length, 'solution length:', response.solution?.length);
+    console.log('[processImageUpload] Diagram data (roughJSData):', response.roughJSData ? {
+      hasData: true,
+      shapesCount: response.roughJSData.shapes?.length || 0,
+      canvasWidth: response.roughJSData.canvasWidth,
+      canvasHeight: response.roughJSData.canvasHeight
+    } : 'No diagram data');
+    
+    // Create explanation from image analysis
+    // Ensure both problem and solution are strings
+    const problemText = response.problem || '';
+    const solutionText = response.solution || '';
+    
+    if (!problemText && !solutionText) {
+      console.error('[processImageUpload] ERROR: Both problem and solution are empty!');
+      console.error('[processImageUpload] Response:', {
+        hasProblem: !!response.problem,
+        hasSolution: !!response.solution,
+        problemType: typeof response.problem,
+        solutionType: typeof response.solution,
+        allKeys: Object.keys(response)
+      });
+      finalSocket.emit('error', {
+        message: 'Failed to analyze image: No explanation text generated',
+        details: 'The AI service did not return a valid explanation'
+      });
+      return;
+    }
+    
+    const explanationText = problemText && solutionText 
+      ? `${problemText}\n\n${solutionText}`
+      : problemText || solutionText;
+    
+    console.log('[processImageUpload] Explanation text created:', {
+      length: explanationText.length,
+      problemLength: problemText.length,
+      solutionLength: solutionText.length,
+      preview: explanationText.substring(0, 200) + '...'
+    });
+    
+    if (!explanationText || explanationText.trim().length === 0) {
+      console.error('[processImageUpload] ERROR: Explanation text is empty after construction!');
+      finalSocket.emit('error', {
+        message: 'Failed to analyze image: Empty explanation text',
+        details: 'The explanation text could not be generated'
+      });
+      return;
+    }
+    
+    // Generate full audio first to get duration (only if audio is enabled)
+    let fullAudioBuffer: Buffer;
+    let audioDuration: number;
+    const audioEnabled = (session as any).audioEnabled !== false; // Default to true if not set
+    
+    if (audioEnabled) {
+      console.log('[processImageUpload] Starting audio generation process...');
+      try {
+        console.log('[processImageUpload] Calling generateFullAudio, text length:', explanationText.length);
+        fullAudioBuffer = await generateFullAudio(explanationText);
+        console.log('[processImageUpload] generateFullAudio returned, buffer size:', fullAudioBuffer.length);
+        audioDuration = await getAudioDuration(fullAudioBuffer);
+        console.log('[processImageUpload] Audio generated successfully, duration:', audioDuration, 'seconds, buffer size:', fullAudioBuffer.length);
+      } catch (audioError: any) {
+        console.error('[processImageUpload] Audio generation failed:', audioError);
+        console.error('[processImageUpload] Error details:', {
+          message: audioError?.message,
+          stack: audioError?.stack,
+          name: audioError?.name,
+          code: audioError?.code
+        });
+        // Continue without audio - don't fail the entire image analysis
+        // Estimate duration based on text length for progressive reveal
+        audioDuration = Math.max(5, explanationText.length / 10); // Rough estimate: 10 chars per second
+        fullAudioBuffer = Buffer.alloc(0);
+        console.log('[processImageUpload] Continuing without audio, estimated duration:', audioDuration);
+        
+        // Send a warning to the client
+        finalSocket.emit('warning', { 
+          message: 'Audio generation failed. Explanation will be shown without voiceover.',
+          details: audioError instanceof Error ? audioError.message : 'Unknown error'
+        });
+      }
+    } else {
+      console.log('[processImageUpload] Audio disabled by user preference, skipping audio generation');
+      audioDuration = Math.max(5, explanationText.length / 10);
+      fullAudioBuffer = Buffer.alloc(0);
+    }
+    
+    // Parse drawing cues with proper timestamps
+    const drawingCues = parseDrawingCuesFromText(explanationText, audioDuration);
+    
+    // Send full explanation with audio duration for progressive reveal
+    console.log('[processImageUpload] Emitting explanation with diagram:', !!response.roughJSData);
+    if (response.roughJSData) {
+      console.log('[processImageUpload] Diagram details:', {
+        shapesCount: response.roughJSData.shapes?.length || 0,
+        firstShape: response.roughJSData.shapes?.[0]?.type || 'none'
+      });
+    }
+    
+    const explanationPayload = {
+      text: explanationText,
+      latex: response.latex,
+      step: 1,
+      isComplete: true,
+      drawingCues: drawingCues,
+      audioDuration: audioDuration,
+      roughJSData: response.roughJSData, // Include diagram if generated
+      problem: response.problem, // Include problem text for history
+      imageUrl: fullImageUrl // Include full image URL for history display
+    };
+    
+    // Ensure we're emitting to the correct socket (the one that received the image-upload)
+    // CRITICAL: We must use the socket that matches the targetSessionId from the token
+    console.log('[processImageUpload] ===== PREPARING TO EMIT EXPLANATION =====');
+    console.log('[processImageUpload] Target session ID:', sessionId);
+    console.log('[processImageUpload] Final socket ID:', finalSocket.id);
+    console.log('[processImageUpload] Socket match verified:', finalSocket.id === sessionId);
+    console.log('[processImageUpload] Socket connected:', finalSocket.connected);
+    console.log('[processImageUpload] Explanation payload summary:', {
+      hasText: !!explanationPayload.text,
+      textLength: explanationPayload.text?.length,
+      textPreview: explanationPayload.text?.substring(0, 100) + '...',
+      hasImageUrl: !!explanationPayload.imageUrl,
+      imageUrl: explanationPayload.imageUrl,
+      hasProblem: !!explanationPayload.problem,
+      problemPreview: explanationPayload.problem?.substring(0, 100),
+      audioDuration: explanationPayload.audioDuration,
+      hasRoughJS: !!explanationPayload.roughJSData
+    });
+    
+    // Verify socket is still connected before emitting
+    if (!finalSocket.connected) {
+      console.error('[processImageUpload] ===== SOCKET NOT CONNECTED =====');
+      console.error('[processImageUpload] Socket ID:', finalSocket.id);
+      console.error('[processImageUpload] Socket disconnected:', finalSocket.disconnected);
+      throw new Error(`Socket ${finalSocket.id} is not connected`);
+    }
+    
+    console.log('[processImageUpload] ===== EMITTING EXPLANATION =====');
+    
+    // Emit to the verified correct socket
+    finalSocket.emit('explanation', explanationPayload);
+    
+    console.log('[processImageUpload] ===== EXPLANATION EMITTED SUCCESSFULLY =====');
+    console.log('[processImageUpload] Explanation sent to socket:', finalSocket.id);
+    console.log('[processImageUpload] This socket should be the computer, not the phone');
+    
+    // Stream audio with proper timing (only if we have audio and audio is enabled)
+    console.log('[processImageUpload] Checking audio buffer, length:', fullAudioBuffer.length);
+    if (fullAudioBuffer.length > 0 && audioEnabled) {
+      try {
+        console.log('[processImageUpload] Starting audio stream, buffer size:', fullAudioBuffer.length);
+        session.isSpeaking = true;
+        console.log('[processImageUpload] Starting audio stream with TTS fallback chain...');
+        // Use TTS with fallback chain: ElevenLabs → Kokoro → Google TTS
+        const audioStream = getTtsStream(explanationText);
+        console.log('[processImageUpload] Got audio stream for streaming');
+        
+        let chunkIndex = 0;
+        let totalBytes = 0;
+        const totalSize = fullAudioBuffer.length;
+        
+        console.log('[processImageUpload] Streaming audio chunks, total size:', totalSize);
+        
+        // Stream audio chunks with timing information
+        for await (const chunk of audioStream) {
+          totalBytes += chunk.length;
+          // Estimate timestamp based on bytes processed
+          const estimatedTime = (totalBytes / totalSize) * audioDuration;
+          
+          // Convert Buffer to ArrayBuffer for proper Socket.IO binary serialization
+          const audioData = new Uint8Array(chunk);
+          
+          finalSocket.emit('audio-output', {
+            chunk: audioData.buffer,
+            timestamp: estimatedTime,
+            index: chunkIndex++
+          });
+          
+          // Log progress every 5 chunks
+          if (chunkIndex % 5 === 0) {
+            console.log('[processImageUpload] Audio streaming progress:', chunkIndex, 'chunks,', totalBytes, '/', totalSize, 'bytes');
+          }
+        }
+        
+        console.log('[processImageUpload] Audio streaming complete, total chunks:', chunkIndex);
+        session.isSpeaking = false;
+      } catch (audioStreamError: any) {
+        console.error('[processImageUpload] Error streaming audio:', audioStreamError);
+        console.error('[processImageUpload] Audio stream error details:', {
+          message: audioStreamError?.message,
+          stack: audioStreamError?.stack,
+          name: audioStreamError?.name,
+          code: audioStreamError?.code
+        });
+        session.isSpeaking = false;
+        // Don't fail the entire request - explanation is already sent
+        finalSocket.emit('warning', {
+          message: 'Audio streaming failed',
+          details: audioStreamError instanceof Error ? audioStreamError.message : 'Unknown error'
+        });
+      }
+    } else {
+      console.log('[processImageUpload] No audio buffer, skipping audio stream. Audio generation may have failed.');
+      console.log('[processImageUpload] Explanation text length:', explanationText.length);
+      console.log('[processImageUpload] fullAudioBuffer is empty, this means audio generation failed or returned empty');
+    }
+    
+    // Add to conversation history
+    const explanation: TutorMessage = {
+      type: 'explanation',
+      content: explanationText,
+      latex: response.latex,
+      timestamp: Date.now()
+    };
+    session.conversationHistory.push(explanation);
+    session.currentExplanation = explanationText;
+    
+    console.log('[processImageUpload] ===== IMAGE PROCESSING COMPLETE =====');
+  } catch (error) {
+    console.error('[processImageUpload] Error analyzing image:', error);
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    console.error('[processImageUpload] Full error details:', error);
+    console.error('[processImageUpload] Error stack:', error instanceof Error ? error.stack : 'No stack trace');
+    
+    // Provide more helpful error message for 401
+    let userMessage = errorMessage;
+    if (errorMessage.includes('401') || errorMessage.includes('invalid') || errorMessage.includes('expired')) {
+      userMessage = 'OpenAI API key is invalid or expired. Please check your OPENAI_API_KEY in the .env file and restart the server.';
+    }
+    
+    console.error('[processImageUpload] Sending error to client:', userMessage);
+    finalSocket.emit('error', { 
+      message: `Failed to analyze image: ${userMessage}`,
+      details: errorMessage
+    });
+    console.error('[processImageUpload] Error event emitted to socket:', sessionId);
+    throw error; // Re-throw so caller knows it failed
+  }
+}
+
 /**
  * Generate full audio buffer to calculate duration
  * Tries ElevenLabs first, then Kokoro TTS, then falls back to Google TTS
@@ -219,6 +525,9 @@ async function getUserPreferencesFromSocket(socket: any): Promise<{ audioEnabled
 }
 
 export function setupWebSocket(io: SocketIOServer) {
+  // Store io instance for use in processImageUpload
+  ioInstance = io;
+  
   io.on('connection', async (socket) => {
     const sessionId = socket.id;
     
@@ -556,290 +865,20 @@ export function setupWebSocket(io: SocketIOServer) {
 
     // Handle image upload for problem solving
     socket.on('image-upload', async (imageData: { url: string; filename: string }) => {
-      // Capture the socket reference to ensure we emit to the correct socket
-      const targetSocket = socket;
-      const targetSessionId = sessionId;
-      
-      console.log('[image-upload] Event received on socket:', targetSessionId);
+      console.log('[image-upload] Event received on socket:', sessionId);
       console.log('[image-upload] Event data:', imageData);
-      console.log('[image-upload] Socket connected:', targetSocket.connected);
-      console.log('[image-upload] Socket ID:', targetSocket.id);
-      console.log('[image-upload] Target session ID:', targetSessionId);
+      console.log('[image-upload] Socket connected:', socket.connected);
+      console.log('[image-upload] Socket ID:', socket.id);
       
-      const session = sessions.get(targetSessionId);
-      if (!session) {
-        console.error('[image-upload] No session found for sessionId:', targetSessionId);
-        console.error('[image-upload] Available sessions:', Array.from(sessions.keys()));
-        return;
-      }
-      console.log('[image-upload] Session found, proceeding with image analysis');
-
       try {
-        console.log('[image-upload] Processing image upload...');
-        
-        // Convert relative URL to full URL if needed
-        let imageUrl = imageData.url;
-        let fullImageUrl = imageUrl; // Store full URL for history
-        if (imageUrl.startsWith('/')) {
-          // Get the backend URL from environment or default to localhost
-          const backendUrl = process.env.NEXT_PUBLIC_ORIGIN || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-          fullImageUrl = `${backendUrl}${imageUrl}`;
-          imageUrl = fullImageUrl;
-        }
-        
-        console.log('[image-upload] Analyzing image at URL:', imageUrl);
-        
-        const response = await tutorService.analyzeImage(imageUrl);
-        console.log('[image-upload] Image analysis complete, problem length:', response.problem?.length, 'solution length:', response.solution?.length);
-        console.log('[image-upload] Diagram data (roughJSData):', response.roughJSData ? {
-          hasData: true,
-          shapesCount: response.roughJSData.shapes?.length || 0,
-          canvasWidth: response.roughJSData.canvasWidth,
-          canvasHeight: response.roughJSData.canvasHeight
-        } : 'No diagram data');
-        
-        // Create explanation from image analysis
-        // Ensure both problem and solution are strings
-        const problemText = response.problem || '';
-        const solutionText = response.solution || '';
-        
-        if (!problemText && !solutionText) {
-          console.error('[image-upload] ERROR: Both problem and solution are empty!');
-          console.error('[image-upload] Response:', {
-            hasProblem: !!response.problem,
-            hasSolution: !!response.solution,
-            problemType: typeof response.problem,
-            solutionType: typeof response.solution,
-            allKeys: Object.keys(response)
-          });
-          socket.emit('error', {
-            message: 'Failed to analyze image: No explanation text generated',
-            details: 'The AI service did not return a valid explanation'
-          });
-          return;
-        }
-        
-        const explanationText = problemText && solutionText 
-          ? `${problemText}\n\n${solutionText}`
-          : problemText || solutionText;
-        
-        console.log('[image-upload] Explanation text created:', {
-          length: explanationText.length,
-          problemLength: problemText.length,
-          solutionLength: solutionText.length,
-          preview: explanationText.substring(0, 200) + '...'
-        });
-        
-        if (!explanationText || explanationText.trim().length === 0) {
-          console.error('[image-upload] ERROR: Explanation text is empty after construction!');
-          socket.emit('error', {
-            message: 'Failed to analyze image: Empty explanation text',
-            details: 'The explanation text could not be generated'
-          });
-          return;
-        }
-        
-        // Generate full audio first to get duration (only if audio is enabled)
-        let fullAudioBuffer: Buffer;
-        let audioDuration: number;
-        const audioEnabled = (session as any).audioEnabled !== false; // Default to true if not set
-        
-        if (audioEnabled) {
-          console.log('[image-upload] Starting audio generation process...');
-          try {
-            console.log('[image-upload] Calling generateFullAudio, text length:', explanationText.length);
-            fullAudioBuffer = await generateFullAudio(explanationText);
-            console.log('[image-upload] generateFullAudio returned, buffer size:', fullAudioBuffer.length);
-            audioDuration = await getAudioDuration(fullAudioBuffer);
-            console.log('[image-upload] Audio generated successfully, duration:', audioDuration, 'seconds, buffer size:', fullAudioBuffer.length);
-          } catch (audioError: any) {
-            console.error('[image-upload] Audio generation failed:', audioError);
-            console.error('[image-upload] Error details:', {
-              message: audioError?.message,
-              stack: audioError?.stack,
-              name: audioError?.name,
-              code: audioError?.code
-            });
-            // Continue without audio - don't fail the entire image analysis
-            // Estimate duration based on text length for progressive reveal
-            audioDuration = Math.max(5, explanationText.length / 10); // Rough estimate: 10 chars per second
-            fullAudioBuffer = Buffer.alloc(0);
-            console.log('[image-upload] Continuing without audio, estimated duration:', audioDuration);
-            
-            // Send a warning to the client
-            socket.emit('warning', { 
-              message: 'Audio generation failed. Explanation will be shown without voiceover.',
-              details: audioError instanceof Error ? audioError.message : 'Unknown error'
-            });
-          }
-        } else {
-          console.log('[image-upload] Audio disabled by user preference, skipping audio generation');
-          audioDuration = Math.max(5, explanationText.length / 10);
-          fullAudioBuffer = Buffer.alloc(0);
-        }
-        
-        // Parse drawing cues with proper timestamps
-        const drawingCues = parseDrawingCuesFromText(explanationText, audioDuration);
-        
-        // Send full explanation with audio duration for progressive reveal
-        console.log('[image-upload] Emitting explanation with diagram:', !!response.roughJSData);
-        if (response.roughJSData) {
-          console.log('[image-upload] Diagram details:', {
-            shapesCount: response.roughJSData.shapes?.length || 0,
-            firstShape: response.roughJSData.shapes?.[0]?.type || 'none'
-          });
-        }
-        
-        const explanationPayload = {
-          text: explanationText,
-          latex: response.latex,
-          step: 1,
-          isComplete: true,
-          drawingCues: drawingCues,
-          audioDuration: audioDuration,
-          roughJSData: response.roughJSData, // Include diagram if generated
-          problem: response.problem, // Include problem text for history
-          imageUrl: fullImageUrl // Include full image URL for history display
-        };
-        
-        // Ensure we're emitting to the correct socket (the one that received the image-upload)
-        console.log('[image-upload] Emitting explanation to socket:', targetSessionId);
-        console.log('[image-upload] Target socket ID:', targetSocket.id);
-        console.log('[image-upload] Target socket connected:', targetSocket.connected);
-        console.log('[image-upload] Explanation text length:', explanationText.length);
-        console.log('[image-upload] Verifying socket match - targetSessionId:', targetSessionId, 'targetSocket.id:', targetSocket.id);
-        
-        // Double-check that we're using the correct socket
-        let finalSocket = targetSocket;
-        if (targetSocket.id !== targetSessionId) {
-          console.error('[image-upload] WARNING: Socket ID mismatch! targetSessionId:', targetSessionId, 'targetSocket.id:', targetSocket.id);
-          // Try to find the correct socket
-          const correctSocket = io.sockets.sockets.get(targetSessionId);
-          if (correctSocket && correctSocket.connected) {
-            console.log('[image-upload] Found correct socket, using it instead');
-            finalSocket = correctSocket;
-          } else {
-            console.error('[image-upload] Correct socket not found, using original socket');
-            finalSocket = targetSocket;
-          }
-        }
-        
-        // Verify socket is still connected before emitting
-        if (!finalSocket.connected) {
-          console.error('[image-upload] ERROR: Socket is not connected! Cannot emit explanation.');
-          console.error('[image-upload] Socket ID:', finalSocket.id);
-          console.error('[image-upload] Socket disconnected:', finalSocket.disconnected);
-          return; // Don't emit if socket is disconnected
-        }
-        
-        console.log('[image-upload] ===== EMITTING EXPLANATION =====');
-        console.log('[image-upload] Target socket ID:', finalSocket.id);
-        console.log('[image-upload] Target session ID:', targetSessionId);
-        console.log('[image-upload] Socket connected:', finalSocket.connected);
-        console.log('[image-upload] Explanation payload:', {
-          hasText: !!explanationPayload.text,
-          textLength: explanationPayload.text?.length,
-          hasImageUrl: !!explanationPayload.imageUrl,
-          imageUrl: explanationPayload.imageUrl,
-          hasProblem: !!explanationPayload.problem,
-          audioDuration: explanationPayload.audioDuration,
-          hasRoughJS: !!explanationPayload.roughJSData
-        });
-        
-        finalSocket.emit('explanation', explanationPayload);
-        
-        console.log('[image-upload] ===== EXPLANATION EMITTED SUCCESSFULLY =====');
-        console.log('[image-upload] Explanation event emitted to socket:', finalSocket.id);
-        
-        // Stream audio with proper timing (only if we have audio and audio is enabled)
-        console.log('[image-upload] Checking audio buffer, length:', fullAudioBuffer.length);
-        if (fullAudioBuffer.length > 0 && audioEnabled) {
-          try {
-            console.log('[image-upload] Starting audio stream, buffer size:', fullAudioBuffer.length);
-            session.isSpeaking = true;
-            console.log('[image-upload] Starting audio stream with TTS fallback chain...');
-            // Use TTS with fallback chain: ElevenLabs → Kokoro → Google TTS
-            const audioStream = getTtsStream(explanationText);
-            console.log('[image-upload] Got audio stream for streaming');
-            
-            let chunkIndex = 0;
-            let totalBytes = 0;
-            const totalSize = fullAudioBuffer.length;
-            
-            console.log('[image-upload] Streaming audio chunks, total size:', totalSize);
-            
-            // Stream audio chunks with timing information
-            for await (const chunk of audioStream) {
-              totalBytes += chunk.length;
-              // Estimate timestamp based on bytes processed
-              const estimatedTime = (totalBytes / totalSize) * audioDuration;
-              
-              // Convert Buffer to ArrayBuffer for proper Socket.IO binary serialization
-              const audioData = new Uint8Array(chunk);
-              
-              socket.emit('audio-output', {
-                chunk: audioData.buffer,
-                timestamp: estimatedTime,
-                index: chunkIndex++
-              });
-              
-              // Log progress every 5 chunks
-              if (chunkIndex % 5 === 0) {
-                console.log('[image-upload] Audio streaming progress:', chunkIndex, 'chunks,', totalBytes, '/', totalSize, 'bytes');
-              }
-            }
-            
-            console.log('[image-upload] Audio streaming complete, total chunks:', chunkIndex);
-            session.isSpeaking = false;
-          } catch (audioStreamError: any) {
-            console.error('[image-upload] Error streaming audio:', audioStreamError);
-            console.error('[image-upload] Audio stream error details:', {
-              message: audioStreamError?.message,
-              stack: audioStreamError?.stack,
-              name: audioStreamError?.name,
-              code: audioStreamError?.code
-            });
-            session.isSpeaking = false;
-            // Don't fail the entire request - explanation is already sent
-            socket.emit('warning', {
-              message: 'Audio streaming failed',
-              details: audioStreamError instanceof Error ? audioStreamError.message : 'Unknown error'
-            });
-          }
-        } else {
-          console.log('[image-upload] No audio buffer, skipping audio stream. Audio generation may have failed.');
-          console.log('[image-upload] Explanation text length:', explanationText.length);
-          console.log('[image-upload] fullAudioBuffer is empty, this means audio generation failed or returned empty');
-        }
-        
-        // Add to conversation history
-        const explanation: TutorMessage = {
-          type: 'explanation',
-          content: explanationText,
-          latex: response.latex,
-          timestamp: Date.now()
-        };
-        session.conversationHistory.push(explanation);
-        session.currentExplanation = explanationText;
-        
+        await processImageUpload(sessionId, imageData, socket);
       } catch (error) {
-        console.error('[image-upload] Error analyzing image:', error);
+        console.error('[image-upload] Error in processImageUpload:', error);
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        console.error('[image-upload] Full error details:', error);
-        console.error('[image-upload] Error stack:', error instanceof Error ? error.stack : 'No stack trace');
-        
-        // Provide more helpful error message for 401
-        let userMessage = errorMessage;
-        if (errorMessage.includes('401') || errorMessage.includes('invalid') || errorMessage.includes('expired')) {
-          userMessage = 'OpenAI API key is invalid or expired. Please check your OPENAI_API_KEY in the .env file and restart the server.';
-        }
-        
-        console.error('[image-upload] Sending error to client:', userMessage);
         socket.emit('error', { 
-          message: `Failed to analyze image: ${userMessage}`,
+          message: `Failed to process image: ${errorMessage}`,
           details: errorMessage
         });
-        console.error('[image-upload] Error event emitted to socket:', sessionId);
       }
     });
 
