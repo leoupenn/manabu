@@ -44,6 +44,8 @@ export default function ExplainPage() {
   const currentSessionIdRef = useRef<number | null>(null);
   const [websocketSessionId, setWebsocketSessionId] = useState<string | null>(null);
   const websocketSessionIdRef = useRef<string | null>(null);
+  const [uploadToken, setUploadToken] = useState<string | null>(null);
+  const uploadTokenRef = useRef<string | null>(null);
   const currentExplanationRef = useRef<string>('');
   const explanationContainerRef = useRef<HTMLDivElement>(null);
   const wsClientRef = useRef<WebSocketClient | null>(null);
@@ -157,6 +159,9 @@ export default function ExplainPage() {
       // Request socket ID from server
       client.emit('get-session-id');
       
+      // Request upload token for mobile uploads
+      client.emit('generate-upload-token');
+      
       // Check if there's an uploaded image from the upload page
       const uploadedImageStr = sessionStorage.getItem('uploadedImage');
       if (uploadedImageStr) {
@@ -188,6 +193,14 @@ export default function ExplainPage() {
       if (typeof window !== 'undefined') {
         sessionStorage.setItem('websocketSessionId', sessionData.sessionId);
       }
+    });
+
+    // Listen for upload token from server
+    client.on('upload-token-generated', (data: unknown) => {
+      const tokenData = data as { token: string };
+      console.log('[Explain Page] Received upload token:', tokenData.token ? `${tokenData.token.substring(0, 8)}...` : 'missing');
+      uploadTokenRef.current = tokenData.token;
+      setUploadToken(tokenData.token);
     });
 
     client.on('disconnect', () => {
@@ -235,6 +248,17 @@ export default function ExplainPage() {
       
       // Reset audioTime when new explanation arrives to prevent text jumping
       setAudioTime(0);
+      
+      // If this is an image upload explanation, regenerate upload token for another upload
+      // (tokens are single-use, so we need a new one for the next upload)
+      if (explanationData.problem || explanationData.step === 1) {
+        // Likely an image upload - regenerate token
+        const client = wsClientRef.current;
+        if (client && client.isConnected()) {
+          console.log('[Explain Page] Regenerating upload token after image upload');
+          client.emit('generate-upload-token');
+        }
+      }
       
       // SmoothTextReveal component handles animation automatically
       
@@ -1011,25 +1035,35 @@ export default function ExplainPage() {
                   Scan this QR code with your phone to upload a problem image. The explanation will appear on this screen.
                 </p>
                 {(() => {
-                  // Construct the upload URL
+                  // Construct the upload URL using token instead of sessionId
                   let uploadUrl: string;
+                  const token = uploadToken || uploadTokenRef.current;
+                  
+                  if (!token) {
+                    return (
+                      <div className="text-center p-4">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto mb-2"></div>
+                        <p className="text-sm text-gray-600">Generating upload link...</p>
+                      </div>
+                    );
+                  }
                   
                   if (typeof window === 'undefined') {
-                    uploadUrl = `/upload?sessionId=${websocketSessionId}`;
+                    uploadUrl = `/upload/${token}`;
                   } else {
                     // Use NEXT_PUBLIC_URL if available (for production)
                     const publicUrl = process.env.NEXT_PUBLIC_URL;
                     if (publicUrl && publicUrl.trim()) {
                       const baseUrl = publicUrl.trim().replace(/\/$/, '');
-                      uploadUrl = `${baseUrl}/upload?sessionId=${websocketSessionId}`;
+                      uploadUrl = `${baseUrl}/upload/${token}`;
                     } else {
                       // Fallback to current origin
-                      uploadUrl = `${window.location.origin}/upload?sessionId=${websocketSessionId}`;
+                      uploadUrl = `${window.location.origin}/upload/${token}`;
                     }
                   }
                   
                   console.log('[Explain Page] QR Code URL:', uploadUrl);
-                  console.log('[Explain Page] Session ID:', websocketSessionId);
+                  console.log('[Explain Page] Upload token:', token ? `${token.substring(0, 8)}...` : 'missing');
                   console.log('[Explain Page] Window origin:', typeof window !== 'undefined' ? window.location.origin : 'N/A');
                   
                   return <QRCodeGenerator uploadUrl={uploadUrl} />;

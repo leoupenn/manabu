@@ -3,7 +3,7 @@ import { RoughJSOutput } from '../services/claudeService';
 export interface TutorMessage {
   type: 'explanation' | 'question' | 'interruption' | 'clarification';
   content: string;
-  latex?: string;
+  latex?: string | string[];
   step?: number;
   timestamp: number;
   roughJSData?: RoughJSOutput;

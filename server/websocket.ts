@@ -2,24 +2,76 @@ import { Server as SocketIOServer } from 'socket.io';
 import { TutorMessage, WebSocketMessage, SessionState } from './types';
 import { tutorService } from '../services/tutorService';
 import { elevenlabsService } from '../services/elevenlabsService';
+import { kokoroTtsService } from '../services/kokoroTtsService';
 import { backupTtsService } from '../services/backupTtsService';
 import { pythonBridge, DrawingCue } from './python-bridge';
 import { getAuthUser } from '../server/auth';
+import { createUploadToken, revokeTokensForSession } from './token-manager';
 import { userDb } from '../server/database';
 
 const sessions = new Map<string, SessionState>();
 
 /**
  * Generate full audio buffer to calculate duration
- * Tries ElevenLabs first, falls back to backup TTS if it fails
+ * Tries ElevenLabs first, then Kokoro TTS, then falls back to Google TTS
  */
 async function generateFullAudio(text: string): Promise<Buffer> {
-  console.log('[generateFullAudio] Starting audio generation with backup TTS, text length:', text.length);
+  console.log('[generateFullAudio] Starting audio generation, text length:', text.length);
   const chunks: Buffer[] = [];
   
+  // Try ElevenLabs first (if API key is configured)
+  if (process.env.ELEVENLABS_API_KEY) {
+    try {
+      console.log('[generateFullAudio] Trying ElevenLabs TTS...');
+      const elevenLabsStream = elevenlabsService.textToSpeech(text);
+      let chunkCount = 0;
+      for await (const chunk of elevenLabsStream) {
+        chunks.push(chunk);
+        chunkCount++;
+        if (chunkCount % 10 === 0) {
+          console.log(`[generateFullAudio] Received ${chunkCount} chunks from ElevenLabs, total size: ${Buffer.concat(chunks).length} bytes`);
+        }
+      }
+      const finalBuffer = Buffer.concat(chunks);
+      console.log(`[generateFullAudio] ElevenLabs TTS audio generation complete, ${chunkCount} chunks, total size: ${finalBuffer.length} bytes`);
+      return finalBuffer;
+    } catch (elevenLabsError: any) {
+      console.warn('[generateFullAudio] ElevenLabs TTS failed:', elevenLabsError.message);
+      console.log('[generateFullAudio] Falling back to Kokoro TTS...');
+    }
+  } else {
+    console.log('[generateFullAudio] ElevenLabs API key not configured, trying Kokoro TTS...');
+  }
+  
+  // Try Kokoro TTS second
   try {
-    console.log('[generateFullAudio] Using backup TTS as primary provider...');
-    const backupStream = await backupTtsService.textToSpeech(text);
+    const isKokoroAvailable = await kokoroTtsService.isAvailable();
+    if (isKokoroAvailable) {
+      console.log('[generateFullAudio] Using Kokoro TTS...');
+      const kokoroStream = kokoroTtsService.textToSpeech(text);
+      let chunkCount = 0;
+      for await (const chunk of kokoroStream) {
+        chunks.push(chunk);
+        chunkCount++;
+        if (chunkCount % 10 === 0) {
+          console.log(`[generateFullAudio] Received ${chunkCount} chunks from Kokoro, total size: ${Buffer.concat(chunks).length} bytes`);
+        }
+      }
+      const finalBuffer = Buffer.concat(chunks);
+      console.log(`[generateFullAudio] Kokoro TTS audio generation complete, ${chunkCount} chunks, total size: ${finalBuffer.length} bytes`);
+      return finalBuffer;
+    } else {
+      console.log('[generateFullAudio] Kokoro TTS not available, falling back to Google TTS...');
+    }
+  } catch (kokoroError: any) {
+    console.warn('[generateFullAudio] Kokoro TTS failed:', kokoroError.message);
+    console.log('[generateFullAudio] Falling back to Google TTS...');
+  }
+  
+  // Fall back to Google TTS (backup)
+  try {
+    console.log('[generateFullAudio] Using Google TTS as backup provider...');
+    const backupStream = backupTtsService.textToSpeech(text);
     console.log('[generateFullAudio] Got backup TTS audio stream, iterating chunks...');
     let chunkCount = 0;
     for await (const chunk of backupStream) {
@@ -33,8 +85,8 @@ async function generateFullAudio(text: string): Promise<Buffer> {
     console.log(`[generateFullAudio] Backup TTS audio generation complete, ${chunkCount} chunks, total size: ${finalBuffer.length} bytes`);
     return finalBuffer;
   } catch (backupError: any) {
-    console.error('[generateFullAudio] Backup TTS failed:', backupError.message);
-    throw new Error(`Backup TTS failed: ${backupError.message}`);
+    console.error('[generateFullAudio] All TTS providers failed. Last error:', backupError.message);
+    throw new Error(`All TTS providers failed. Last error: ${backupError.message}`);
   }
 }
 
@@ -46,6 +98,45 @@ async function getAudioDuration(audioBuffer: Buffer): Promise<number> {
   // This is approximate - in production, use a proper audio decoder
   const estimatedDuration = audioBuffer.length / 16000; // Rough estimate
   return Math.max(estimatedDuration, 5); // Minimum 5 seconds
+}
+
+/**
+ * Get TTS stream with fallback chain: ElevenLabs → Kokoro → Google TTS
+ * Returns an async generator of audio chunks
+ */
+async function* getTtsStream(text: string): AsyncGenerator<Buffer> {
+  // Try ElevenLabs first (if API key is configured)
+  if (process.env.ELEVENLABS_API_KEY) {
+    try {
+      console.log('[getTtsStream] Trying ElevenLabs TTS...');
+      yield* elevenlabsService.textToSpeech(text);
+      return; // Success, exit early
+    } catch (elevenLabsError: any) {
+      console.warn('[getTtsStream] ElevenLabs TTS failed:', elevenLabsError.message);
+      console.log('[getTtsStream] Falling back to Kokoro TTS...');
+    }
+  } else {
+    console.log('[getTtsStream] ElevenLabs API key not configured, trying Kokoro TTS...');
+  }
+  
+  // Try Kokoro TTS second
+  try {
+    const isKokoroAvailable = await kokoroTtsService.isAvailable();
+    if (isKokoroAvailable) {
+      console.log('[getTtsStream] Using Kokoro TTS...');
+      yield* kokoroTtsService.textToSpeech(text);
+      return; // Success, exit early
+    } else {
+      console.log('[getTtsStream] Kokoro TTS not available, falling back to Google TTS...');
+    }
+  } catch (kokoroError: any) {
+    console.warn('[getTtsStream] Kokoro TTS failed:', kokoroError.message);
+    console.log('[getTtsStream] Falling back to Google TTS...');
+  }
+  
+  // Fall back to Google TTS (backup)
+  console.log('[getTtsStream] Using Google TTS as backup provider...');
+  yield* backupTtsService.textToSpeech(text);
 }
 
 /**
@@ -216,9 +307,9 @@ export function setupWebSocket(io: SocketIOServer) {
             
             if (audioEnabled) {
               session.isSpeaking = true;
-              // Use backup TTS as primary provider
-              console.log('[step-by-step] Using backup TTS for audio streaming');
-              const audioStream = await backupTtsService.textToSpeech(step);
+              // Use TTS with fallback chain: ElevenLabs → Kokoro → Google TTS
+              console.log('[step-by-step] Starting audio streaming with TTS fallback chain');
+              const audioStream = getTtsStream(step);
               
               // Stream audio chunks
               for await (const chunk of audioStream) {
@@ -394,10 +485,9 @@ export function setupWebSocket(io: SocketIOServer) {
         if (fullAudioBuffer.length > 0 && audioEnabled) {
           try {
             session.isSpeaking = true;
-            console.log('[text-input] Starting audio stream with backup TTS');
-            // Use backup TTS as primary provider
-            const audioStream = await backupTtsService.textToSpeech(response.text);
-            console.log('[text-input] Using backup TTS for audio streaming');
+            console.log('[text-input] Starting audio stream with TTS fallback chain');
+            // Use TTS with fallback chain: ElevenLabs → Kokoro → Google TTS
+            const audioStream = getTtsStream(response.text);
             
             let chunkIndex = 0;
             let totalBytes = 0;
@@ -459,12 +549,16 @@ export function setupWebSocket(io: SocketIOServer) {
 
     // Handle image upload for problem solving
     socket.on('image-upload', async (imageData: { url: string; filename: string }) => {
-      console.log('[image-upload] Event received:', imageData);
+      console.log('[image-upload] Event received on socket:', sessionId);
+      console.log('[image-upload] Event data:', imageData);
+      console.log('[image-upload] Socket connected:', socket.connected);
       const session = sessions.get(sessionId);
       if (!session) {
         console.error('[image-upload] No session found for sessionId:', sessionId);
+        console.error('[image-upload] Available sessions:', Array.from(sessions.keys()));
         return;
       }
+      console.log('[image-upload] Session found, proceeding with image analysis');
 
       try {
         console.log('[image-upload] Processing image upload...');
@@ -542,7 +636,8 @@ export function setupWebSocket(io: SocketIOServer) {
             firstShape: response.roughJSData.shapes?.[0]?.type || 'none'
           });
         }
-        socket.emit('explanation', {
+        
+        const explanationPayload = {
           text: explanationText,
           latex: response.latex,
           step: 1,
@@ -551,7 +646,15 @@ export function setupWebSocket(io: SocketIOServer) {
           audioDuration: audioDuration,
           roughJSData: response.roughJSData, // Include diagram if generated
           problem: response.problem // Include problem text for history
-        });
+        };
+        
+        console.log('[image-upload] Emitting explanation to socket:', sessionId);
+        console.log('[image-upload] Explanation text length:', explanationText.length);
+        console.log('[image-upload] Socket connected:', socket.connected);
+        console.log('[image-upload] Socket ID:', socket.id);
+        
+        socket.emit('explanation', explanationPayload);
+        console.log('[image-upload] Explanation event emitted successfully');
         
         // Stream audio with proper timing (only if we have audio and audio is enabled)
         console.log('[image-upload] Checking audio buffer, length:', fullAudioBuffer.length);
@@ -559,10 +662,9 @@ export function setupWebSocket(io: SocketIOServer) {
           try {
             console.log('[image-upload] Starting audio stream, buffer size:', fullAudioBuffer.length);
             session.isSpeaking = true;
-            console.log('[image-upload] Starting audio stream with backup TTS...');
-            // Use backup TTS as primary provider
-            const audioStream = await backupTtsService.textToSpeech(explanationText);
-            console.log('[image-upload] Using backup TTS for audio streaming');
+            console.log('[image-upload] Starting audio stream with TTS fallback chain...');
+            // Use TTS with fallback chain: ElevenLabs → Kokoro → Google TTS
+            const audioStream = getTtsStream(explanationText);
             console.log('[image-upload] Got audio stream for streaming');
             
             let chunkIndex = 0;
@@ -626,9 +728,10 @@ export function setupWebSocket(io: SocketIOServer) {
         session.currentExplanation = explanationText;
         
       } catch (error) {
-        console.error('Error analyzing image:', error);
+        console.error('[image-upload] Error analyzing image:', error);
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        console.error('Full error details:', error);
+        console.error('[image-upload] Full error details:', error);
+        console.error('[image-upload] Error stack:', error instanceof Error ? error.stack : 'No stack trace');
         
         // Provide more helpful error message for 401
         let userMessage = errorMessage;
@@ -636,9 +739,12 @@ export function setupWebSocket(io: SocketIOServer) {
           userMessage = 'OpenAI API key is invalid or expired. Please check your OPENAI_API_KEY in the .env file and restart the server.';
         }
         
+        console.error('[image-upload] Sending error to client:', userMessage);
         socket.emit('error', { 
-          message: `Failed to analyze image: ${userMessage}` 
+          message: `Failed to analyze image: ${userMessage}`,
+          details: errorMessage
         });
+        console.error('[image-upload] Error event emitted to socket:', sessionId);
       }
     });
 
@@ -692,9 +798,9 @@ export function setupWebSocket(io: SocketIOServer) {
         
         if (audioEnabled) {
           session.isSpeaking = true;
-          // Use backup TTS as primary provider
-          console.log('[clarification] Using backup TTS for audio streaming');
-          const audioStream = await backupTtsService.textToSpeech(clarification.text);
+          // Use TTS with fallback chain: ElevenLabs → Kokoro → Google TTS
+          console.log('[clarification] Starting audio streaming with TTS fallback chain');
+          const audioStream = getTtsStream(clarification.text);
           
           for await (const chunk of audioStream) {
             // Convert Buffer to Uint8Array for proper Socket.IO binary serialization
@@ -722,9 +828,18 @@ export function setupWebSocket(io: SocketIOServer) {
       }
     });
 
+    // Handle upload token generation request
+    socket.on('generate-upload-token', () => {
+      const token = createUploadToken(sessionId);
+      socket.emit('upload-token-generated', { token });
+      console.log(`[WebSocket] Generated upload token for session ${sessionId}`);
+    });
+
     socket.on('disconnect', () => {
+      // Revoke all tokens for this session when it disconnects
+      revokeTokensForSession(sessionId);
       sessions.delete(sessionId);
-      console.log(`Client disconnected: ${sessionId}`);
+      console.log(`Client disconnected: ${sessionId}, tokens revoked`);
     });
   });
 }

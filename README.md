@@ -33,7 +33,9 @@ An intelligent tutoring system with real-time voice interaction, timestamped dra
 - **bcrypt** - Password hashing
 - **GPT-4o (OpenAI)** - Conversational layer for greetings and simple questions, image analysis
 - **Claude 3.5 Sonnet (Anthropic)** - Diagram generation with Rough.js JSON output
-- **ElevenLabs API** - Text-to-speech
+- **ElevenLabs API** - Text-to-speech (primary)
+- **Kokoro TTS** - High-quality open-source TTS (fallback)
+- **Google TTS** - Free backup TTS service
 - **Python/FastAPI** - Manim diagram generation service (optional)
 
 ## Setup
@@ -62,6 +64,12 @@ ANTHROPIC_API_KEY=your_anthropic_api_key_here
 
 # Voice Service
 ELEVENLABS_API_KEY=your_elevenlabs_api_key_here
+
+# Kokoro TTS (Optional - High-quality open-source TTS)
+# Falls back to Google TTS if not configured
+KOKORO_TTS_API_URL=http://localhost:8880/v1  # Self-hosted or hosted Kokoro API endpoint
+KOKORO_TTS_VOICE=Heart  # Voice name (Heart, Bella, Michael, Fenrir, etc.)
+KOKORO_TTS_LANGUAGE=en  # Language code (default: en)
 
 # Server Configuration
 PORT=3001

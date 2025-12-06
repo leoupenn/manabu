@@ -10,6 +10,7 @@ import { setupWebSocket } from './websocket';
 import { registerUser, loginUser, getAuthUser } from './auth';
 import { historyDb, folderDb, userDb, initializeDatabase } from './database';
 import { generateSessionName } from '../services/sessionNameGenerator';
+import { validateAndConsumeToken } from './token-manager';
 
 // Ensure database is initialized
 initializeDatabase();
@@ -130,53 +131,167 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
     if (sessionId) {
       const io = (global as any).ioInstance;
       
-      if (io) {
-        console.log('[Upload API] Sending image to WebSocket session:', sessionId);
-        // Emit to the specific socket by ID
-        const socket = io.sockets.sockets.get(sessionId);
-        if (socket) {
-          console.log('[Upload API] Socket found, emitting image-upload event');
-          socket.emit('image-upload', {
-            url: fileUrl,
-            filename: req.file.filename
-          });
-          console.log('[Upload API] Image sent to WebSocket session');
-        } else {
-          console.warn('[Upload API] Socket not found for sessionId:', sessionId);
-          const allSocketIds = Array.from(io.sockets.sockets.keys());
-          console.log('[Upload API] Available socket IDs:', allSocketIds);
-          console.log('[Upload API] Total connected sockets:', allSocketIds.length);
-          console.log('[Upload API] SessionId type:', typeof sessionId);
-          console.log('[Upload API] SessionId value:', sessionId);
-          
-          // Try to find a matching socket (case-insensitive or partial match)
-          for (const [socketId, socket] of io.sockets.sockets) {
-            if (socketId === sessionId || socketId.toLowerCase() === sessionId.toLowerCase()) {
-              console.log('[Upload API] Found socket with case-insensitive match:', socketId);
-              socket.emit('image-upload', {
-                url: fileUrl,
-                filename: req.file.filename
-              });
-              console.log('[Upload API] Image sent to matched socket');
-              break;
-            }
+      if (!io) {
+        console.error('[Upload API] WebSocket server not available, cannot route to session');
+        return res.status(503).json({ 
+          error: 'WebSocket server not available. Please ensure the server is running.',
+          code: 'WS_NOT_AVAILABLE'
+        });
+      }
+      
+      console.log('[Upload API] Sending image to WebSocket session:', sessionId);
+      // Emit to the specific socket by ID
+      const socket = io.sockets.sockets.get(sessionId);
+      
+      if (socket && socket.connected) {
+        console.log('[Upload API] Socket found and connected, emitting image-upload event');
+        socket.emit('image-upload', {
+          url: fileUrl,
+          filename: req.file.filename
+        });
+        console.log('[Upload API] Image sent to WebSocket session successfully');
+        
+        res.json({
+          success: true,
+          fileUrl,
+          filePath,
+          filename: req.file.filename,
+          sessionId: sessionId,
+          message: 'Image uploaded and sent to your computer session'
+        });
+        return;
+      } else {
+        console.warn('[Upload API] Socket not found or disconnected for sessionId:', sessionId);
+        const allSocketIds = Array.from(io.sockets.sockets.keys());
+        console.log('[Upload API] Available socket IDs:', allSocketIds);
+        console.log('[Upload API] Total connected sockets:', allSocketIds.length);
+        console.log('[Upload API] SessionId type:', typeof sessionId);
+        console.log('[Upload API] SessionId value:', sessionId);
+        
+        // Try to find a matching socket (case-insensitive or partial match)
+        let foundSocket = false;
+        for (const [socketId, testSocket] of io.sockets.sockets) {
+          if ((socketId === sessionId || socketId.toLowerCase() === sessionId.toLowerCase()) && testSocket.connected) {
+            console.log('[Upload API] Found socket with case-insensitive match:', socketId);
+            testSocket.emit('image-upload', {
+              url: fileUrl,
+              filename: req.file.filename
+            });
+            console.log('[Upload API] Image sent to matched socket');
+            foundSocket = true;
+            
+            res.json({
+              success: true,
+              fileUrl,
+              filePath,
+              filename: req.file.filename,
+              sessionId: socketId,
+              message: 'Image uploaded and sent to your computer session'
+            });
+            return;
           }
         }
-      } else {
-        console.warn('[Upload API] WebSocket server not available, cannot route to session');
+        
+        // Socket not found - return error
+        if (!foundSocket) {
+          console.error('[Upload API] No connected socket found for sessionId:', sessionId);
+          return res.status(410).json({ 
+            error: 'Computer session is not connected. Please make sure the explain page is open on your computer and try again.',
+            code: 'SESSION_NOT_FOUND',
+            hint: 'Open the explain page (/) on your computer and scan the QR code again.'
+          });
+        }
       }
     }
     
+    // No sessionId provided - this is a direct upload from computer
     res.json({
       success: true,
       fileUrl,
       filePath,
       filename: req.file.filename,
-      sessionId: sessionId || null
+      sessionId: null
     });
   } catch (error) {
     console.error('[Upload API] Upload error:', error);
     res.status(500).json({ error: 'Failed to upload image', details: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Token-based image upload endpoint (for mobile uploads via QR code)
+app.post('/api/upload/token/:token', upload.single('image'), async (req, res) => {
+  try {
+    const token = typeof req.params.token === 'string' ? req.params.token : req.params.token?.[0];
+    console.log('[Upload Token API] Token-based upload request received');
+    console.log('[Upload Token API] Token:', token ? `${token.substring(0, 8)}...` : 'missing');
+    
+    if (!token) {
+      return res.status(400).json({ error: 'Token is required' });
+    }
+    
+    // Validate and consume token (single-use)
+    const sessionId = validateAndConsumeToken(token);
+    
+    if (!sessionId) {
+      console.error('[Upload Token API] Invalid or expired token');
+      return res.status(401).json({ 
+        error: 'Invalid or expired upload link. Please scan the QR code again.',
+        code: 'INVALID_TOKEN'
+      });
+    }
+    
+    console.log('[Upload Token API] Token validated, sessionId:', sessionId);
+    
+    if (!req.file) {
+      console.error('[Upload Token API] No file in request');
+      return res.status(400).json({ error: 'No image file provided' });
+    }
+
+    const filePath = req.file.path;
+    const fileUrl = `/uploads/${req.file.filename}`;
+    
+    console.log('[Upload Token API] File uploaded successfully:', fileUrl);
+    
+    // Get WebSocket server instance
+    const io = (global as any).ioInstance;
+    
+    if (!io) {
+      console.error('[Upload Token API] WebSocket server not available');
+      return res.status(500).json({ error: 'Server error: WebSocket not available' });
+    }
+    
+    // Send image to the WebSocket session
+    const socket = io.sockets.sockets.get(sessionId);
+    if (socket && socket.connected) {
+      console.log('[Upload Token API] Sending image to WebSocket session:', sessionId);
+      socket.emit('image-upload', {
+        url: fileUrl,
+        filename: req.file.filename
+      });
+      console.log('[Upload Token API] Image sent to WebSocket session successfully');
+      
+      res.json({
+        success: true,
+        fileUrl,
+        filename: req.file.filename,
+        message: 'Image uploaded and sent to your computer session'
+      });
+    } else {
+      console.warn('[Upload Token API] Socket not found or disconnected for sessionId:', sessionId);
+      console.log('[Upload Token API] Available sockets:', Array.from(io.sockets.sockets.keys()));
+      
+      // Session disconnected - return error but token was already consumed (single-use)
+      return res.status(410).json({ 
+        error: 'Computer session is no longer connected. Please refresh your computer and scan the QR code again.',
+        code: 'SESSION_DISCONNECTED'
+      });
+    }
+  } catch (error) {
+    console.error('[Upload Token API] Upload error:', error);
+    res.status(500).json({ 
+      error: 'Failed to upload image', 
+      details: error instanceof Error ? error.message : 'Unknown error' 
+    });
   }
 });
 

@@ -136,7 +136,19 @@ export default function UploadPage() {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ error: 'Upload failed' }));
-        throw new Error(errorData.error || `Upload failed with status ${response.status}`);
+        const errorCode = errorData.code || 'UNKNOWN_ERROR';
+        const errorMessage = errorData.error || `Upload failed with status ${response.status}`;
+        
+        // Handle specific error codes
+        if (errorCode === 'SESSION_NOT_FOUND' || response.status === 410) {
+          setError(`Computer session not found. ${errorData.hint || 'Please make sure the explain page is open on your computer and try again.'}`);
+        } else if (errorCode === 'WS_NOT_AVAILABLE' || response.status === 503) {
+          setError('WebSocket server not available. Please ensure the server is running.');
+        } else {
+          setError(errorMessage);
+        }
+        setIsUploading(false);
+        return;
       }
 
       const data = await response.json();
@@ -152,6 +164,7 @@ export default function UploadPage() {
         // This is a phone upload - image will be sent to the computer's session
         // Just show success message, don't redirect or store in sessionStorage
         console.log('[Upload] Phone upload detected, image sent to session:', uploadSessionId);
+        console.log('[Upload] Message from server:', data.message);
         // The image has already been sent to the WebSocket session via the API
         // No need to redirect - the computer will receive the explanation
       } else {
@@ -233,7 +246,16 @@ export default function UploadPage() {
             <div className="text-green-500 text-6xl mb-4">✓</div>
             <p className="text-gray-600 text-lg">Image uploaded successfully!</p>
             {typeof window !== 'undefined' && (new URLSearchParams(window.location.search).get('sessionId') || sessionStorage.getItem('websocketSessionId')) ? (
-              <p className="text-sm text-gray-500 mt-2">Image sent to your computer. Check your computer screen for the explanation.</p>
+              <div className="text-sm text-gray-600 mt-2 space-y-1">
+                <p className="font-medium">Image sent to your computer!</p>
+                <p className="text-xs text-gray-500">Make sure the explain page is open on your computer to see the explanation.</p>
+                <p className="text-xs text-gray-400 mt-1">If you don't see the explanation, check that:</p>
+                <ul className="text-xs text-gray-400 list-disc list-inside mt-1 space-y-0.5">
+                  <li>The explain page (/) is open on your computer</li>
+                  <li>You're logged in on your computer</li>
+                  <li>The WebSocket connection is active</li>
+                </ul>
+              </div>
             ) : (
               <p className="text-sm text-gray-500 mt-2">Redirecting to explanation...</p>
             )}
