@@ -268,8 +268,11 @@ export default function ExplainPage() {
 
     // Shared function to process explanations
     const processExplanation = (data: unknown) => {
+      console.log('[Explain Page] ===== EXPLANATION RECEIVED =====');
       console.log('[Explain Page] Processing explanation...');
       console.log('[Explain Page] Raw data:', data);
+      console.log('[Explain Page] Data type:', typeof data);
+      console.log('[Explain Page] Is object:', typeof data === 'object' && data !== null);
       
       // Ensure we're on the explain page - if not, navigate to it immediately
       if (typeof window !== 'undefined' && window.location.pathname !== '/explain') {
@@ -304,13 +307,18 @@ export default function ExplainPage() {
         roughJSData?: RoughJSOutput;
         audioDuration?: number;
         problem?: string; // For image uploads, this contains the problem text
+        imageUrl?: string; // For image uploads, this contains the image URL
       };
       console.log('[Explain Page] Parsed explanation data:', {
         hasText: !!explanationData.text,
         textLength: explanationData.text?.length,
         hasLatex: !!explanationData.latex,
         hasRoughJS: !!explanationData.roughJSData,
-        step: explanationData.step
+        step: explanationData.step,
+        hasImageUrl: !!explanationData.imageUrl,
+        imageUrl: explanationData.imageUrl,
+        hasProblem: !!explanationData.problem,
+        audioDuration: explanationData.audioDuration
       });
       console.log('Diagram data (roughJSData):', explanationData.roughJSData ? {
         hasData: true,
@@ -319,16 +327,19 @@ export default function ExplainPage() {
         canvasHeight: explanationData.roughJSData.canvasHeight
       } : 'No diagram data');
       
-      // If this is an image upload response and we have an image URL stored,
-      // keep the image URL (don't overwrite with problem text)
-      // The image URL is more useful for display in history
-      if (explanationData.problem && initialProblemRef.current && initialProblemRef.current.startsWith('http')) {
-        // We already have the image URL stored, keep it
-        console.log('[History] Keeping image URL, problem text available:', explanationData.problem.substring(0, 100));
+      // If this is an image upload response, store the image URL for history
+      // Priority: imageUrl from server > existing image URL > problem text
+      if (explanationData.imageUrl) {
+        // Server provided image URL (from phone upload via token)
+        initialProblemRef.current = explanationData.imageUrl;
+        console.log('[History] Storing image URL from server:', explanationData.imageUrl);
+      } else if (explanationData.problem && initialProblemRef.current && initialProblemRef.current.startsWith('http')) {
+        // We already have an image URL stored, keep it
+        console.log('[History] Keeping existing image URL, problem text available:', explanationData.problem.substring(0, 100));
       } else if (explanationData.problem && !initialProblemRef.current) {
-        // No image URL, store the problem text
+        // No image URL, store the problem text as fallback
         initialProblemRef.current = explanationData.problem;
-        console.log('[History] Captured initial problem text:', explanationData.problem.substring(0, 100));
+        console.log('[History] No image URL, storing problem text:', explanationData.problem.substring(0, 100));
       }
       
       // Reset audioTime when new explanation arrives to prevent text jumping
@@ -364,7 +375,13 @@ export default function ExplainPage() {
         audioDuration: explanationData.audioDuration
       };
       
-      console.log('Created new page with diagram:', !!newPage.roughJSData);
+      console.log('[Explain Page] Created new page:', {
+        hasDiagram: !!newPage.roughJSData,
+        hasExplanation: !!newPage.explanation,
+        explanationLength: newPage.explanation.length,
+        audioDuration: newPage.audioDuration,
+        hasDrawingCues: !!newPage.drawingCues && newPage.drawingCues.length > 0
+      });
 
       // Calculate the new page index before updating state
       const newPageIndex = pagesRef.current.length;

@@ -579,10 +579,12 @@ export function setupWebSocket(io: SocketIOServer) {
         
         // Convert relative URL to full URL if needed
         let imageUrl = imageData.url;
+        let fullImageUrl = imageUrl; // Store full URL for history
         if (imageUrl.startsWith('/')) {
           // Get the backend URL from environment or default to localhost
-          const backendUrl = process.env.NEXT_PUBLIC_ORIGIN || 'http://localhost:3001';
-          imageUrl = `${backendUrl}${imageUrl}`;
+          const backendUrl = process.env.NEXT_PUBLIC_ORIGIN || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+          fullImageUrl = `${backendUrl}${imageUrl}`;
+          imageUrl = fullImageUrl;
         }
         
         console.log('[image-upload] Analyzing image at URL:', imageUrl);
@@ -659,7 +661,8 @@ export function setupWebSocket(io: SocketIOServer) {
           drawingCues: drawingCues,
           audioDuration: audioDuration,
           roughJSData: response.roughJSData, // Include diagram if generated
-          problem: response.problem // Include problem text for history
+          problem: response.problem, // Include problem text for history
+          imageUrl: fullImageUrl // Include full image URL for history display
         };
         
         // Ensure we're emitting to the correct socket (the one that received the image-upload)
