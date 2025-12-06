@@ -17,6 +17,7 @@ import {
   HistoryFolder,
 } from '@/lib/history';
 import Link from 'next/link';
+import Image from 'next/image';
 import TextWithLaTeX from '@/components/TextWithLaTeX';
 import RoughJSRenderer from '@/components/RoughJSRenderer';
 
@@ -319,15 +320,18 @@ export default function HistoryPage() {
                     <TextWithLaTeX text={selectedSession.initialProblem} />
                   </div>
                 ) : (
-                  <div className="mt-2">
-                    <img 
+                  <div className="mt-2 relative w-full">
+                    <Image 
                       src={getImageUrl(selectedSession.initialProblem)} 
                       alt="Problem image"
+                      width={800}
+                      height={600}
                       className="max-w-full h-auto rounded-lg border border-gray-200 shadow-sm"
                       onError={() => {
                         // If image fails to load, mark this session's image as failed
                         setImageLoadErrors(prev => new Set(prev).add(selectedSession.id));
                       }}
+                      unoptimized
                     />
                   </div>
                 )
@@ -590,10 +594,13 @@ export default function HistoryPage() {
                         }}
                       >
                         {folder.iconImageUrl ? (
-                          <img
+                          <Image
                             src={folder.iconImageUrl}
                             alt={folder.name}
+                            width={48}
+                            height={48}
                             className="w-12 h-12 object-cover rounded"
+                            unoptimized
                           />
                         ) : (
                           <div className="w-12 h-12 bg-yellow-100 rounded flex items-center justify-center">

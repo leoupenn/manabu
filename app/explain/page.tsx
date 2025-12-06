@@ -36,8 +36,10 @@ export default function ExplainPage() {
   const [drawingCues, setDrawingCues] = useState<DrawingCue[]>([]);
   const [audioTime, setAudioTime] = useState<number>(0);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0); // 0.5x to 2.0x
+  const playbackSpeedRef = useRef<number>(1.0); // Ref to track playback speed for useEffect
   const [user, setUser] = useState<User | null>(null);
   const userRef = useRef<User | null>(null); // Ref to track user for history saving
+  const pagesRef = useRef<NotebookPage[]>([]); // Ref to track pages for useEffect
   const [preferences, setPreferences] = useState<UserPreferences>({ audioEnabled: true });
   const preferencesRef = useRef<UserPreferences>({ audioEnabled: true });
   const [currentSessionId, setCurrentSessionId] = useState<number | null>(null);
@@ -61,6 +63,11 @@ export default function ExplainPage() {
   const initialProblemRef = useRef<string | null>(null);
 
   const currentPage = currentPageIndex >= 0 ? pages[currentPageIndex] : null;
+
+  // Keep pagesRef in sync with pages state
+  useEffect(() => {
+    pagesRef.current = pages;
+  }, [pages]);
 
   // Check authentication on mount and listen for login events
   useEffect(() => {
@@ -135,6 +142,7 @@ export default function ExplainPage() {
 
   // Update audio playback speed when it changes
   useEffect(() => {
+    playbackSpeedRef.current = playbackSpeed;
     if (audioElementRef.current) {
       audioElementRef.current.playbackRate = playbackSpeed;
       console.log('Audio playback speed updated to:', playbackSpeed);
@@ -282,18 +290,19 @@ export default function ExplainPage() {
       console.log('Created new page with diagram:', !!newPage.roughJSData);
 
       // Calculate the new page index before updating state
-      const newPageIndex = pages.length;
+      const newPageIndex = pagesRef.current.length;
 
       // Add the new page to the pages array and update current page index
       setPages(prevPages => {
         const updatedPages = [...prevPages, newPage];
+        pagesRef.current = updatedPages; // Update ref
         setCurrentPageIndex(updatedPages.length - 1);
         return updatedPages;
       });
 
       // Save to history if user is logged in (do this outside state setter)
       // Check both state and ref, and also check token directly as fallback
-      const currentUser = user || userRef.current;
+      const currentUser = userRef.current || user;
       const hasToken = typeof window !== 'undefined' && !!localStorage.getItem('auth_token');
       
       console.log('[History] Checking user state:', {
@@ -547,9 +556,9 @@ export default function ExplainPage() {
             audioElementRef.current = audioElementInstance;
             
             // Set playback speed
-            audioElementInstance.playbackRate = playbackSpeed;
+            audioElementInstance.playbackRate = playbackSpeedRef.current;
             
-            console.log('Audio element created, will sync text with audio playback, speed:', playbackSpeed);
+            console.log('Audio element created, will sync text with audio playback, speed:', playbackSpeedRef.current);
             
             audioElementInstance.addEventListener('timeupdate', () => {
               // Only update if audio is playing and not paused
@@ -622,7 +631,7 @@ export default function ExplainPage() {
             source.connect(audioContext.destination);
             
             // Set playback speed for Web Audio API
-            source.playbackRate.value = playbackSpeed;
+            source.playbackRate.value = playbackSpeedRef.current;
 
             source.onended = () => {
               isPlayingRef.current = false;
