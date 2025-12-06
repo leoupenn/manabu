@@ -154,66 +154,168 @@ export default function UploadPage() {
     fileInputRef.current?.click();
   };
 
+  // Detect if on mobile device with responsive handling
+  const [isMobile, setIsMobile] = useState(false);
+  
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    
+    // Check on mount
+    checkMobile();
+    
+    // Listen for resize events
+    window.addEventListener('resize', checkMobile);
+    
+    return () => {
+      window.removeEventListener('resize', checkMobile);
+    };
+  }, []);
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-      <div className="max-w-4xl w-full bg-white rounded-lg shadow-lg p-8">
+      <div className="max-w-4xl w-full bg-white rounded-lg shadow-lg p-4 md:p-8">
         <h1 className="text-2xl font-bold text-center mb-6">Upload Problem Image</h1>
         
         {uploaded ? (
-          <div className="text-center">
-            <div className="text-green-500 text-4xl mb-4">✓</div>
-            <p className="text-gray-600">Image uploaded successfully!</p>
-            <p className="text-sm text-gray-500 mt-2">Redirecting...</p>
+          <div className="text-center py-8">
+            <div className="text-green-500 text-6xl mb-4">✓</div>
+            <p className="text-gray-600 text-lg">Image uploaded successfully!</p>
+            <p className="text-sm text-gray-500 mt-2">Redirecting to explanation...</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* QR Code Section */}
-            <div>
-              <QRCodeGenerator uploadUrl={uploadUrl} />
-            </div>
-
-            {/* Upload Section */}
-            <div className="flex flex-col gap-4">
-              <h3 className="text-lg font-semibold">Or Upload Directly</h3>
-              
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-gray-300 rounded-lg p-12 text-center hover:border-blue-500 transition-colors cursor-pointer"
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileSelect}
-                  className="hidden"
+          <div className="space-y-6">
+            {/* Preview Section */}
+            {preview && (
+              <div className="relative w-full max-w-md mx-auto">
+                <img 
+                  src={preview} 
+                  alt="Preview" 
+                  className="w-full h-auto rounded-lg border-2 border-gray-200"
                 />
-                
-                {isUploading ? (
-                  <div className="flex flex-col items-center gap-2">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
-                    <p className="text-gray-600">Uploading...</p>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center gap-2">
-                    <svg
-                      className="w-12 h-12 text-gray-400"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                      />
-                    </svg>
-                    <p className="text-gray-600">Click to upload or drag and drop</p>
-                    <p className="text-sm text-gray-400">PNG, JPG, GIF up to 10MB</p>
+                {isUploading && (
+                  <div className="absolute inset-0 bg-black bg-opacity-50 rounded-lg flex items-center justify-center">
+                    <div className="text-center text-white">
+                      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-2"></div>
+                      <p>Uploading...</p>
+                    </div>
                   </div>
                 )}
               </div>
-            </div>
+            )}
+
+            {/* Error Message */}
+            {error && (
+              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-center">
+                {error}
+              </div>
+            )}
+
+            {/* Desktop: Show QR Code and Upload Options Side by Side */}
+            {!isMobile && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* QR Code Section */}
+                <div>
+                  <QRCodeGenerator uploadUrl={uploadUrl} />
+                </div>
+
+                {/* Upload Section */}
+                <div className="flex flex-col gap-4">
+                  <h3 className="text-lg font-semibold">Or Upload Directly</h3>
+                  
+                  <div className="space-y-3">
+                    {/* Camera Button (Mobile) */}
+                    <button
+                      onClick={handleCameraClick}
+                      disabled={isUploading}
+                      className="w-full bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white font-semibold py-4 px-6 rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      Take Photo
+                    </button>
+
+                    {/* File Upload Button */}
+                    <button
+                      onClick={handleFileClick}
+                      disabled={isUploading}
+                      className="w-full bg-gray-100 hover:bg-gray-200 disabled:bg-gray-300 text-gray-700 font-semibold py-4 px-6 rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                      </svg>
+                      Choose from Gallery
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-gray-500 text-center">PNG, JPG, GIF up to 10MB</p>
+                </div>
+              </div>
+            )}
+
+            {/* Mobile: Show Upload Options First, QR Code Below */}
+            {isMobile && (
+              <div className="space-y-6">
+                {/* Upload Section */}
+                <div className="flex flex-col gap-4">
+                  <h3 className="text-lg font-semibold text-center">Upload Your Problem</h3>
+                  
+                  <div className="space-y-3">
+                    {/* Camera Button */}
+                    <button
+                      onClick={handleCameraClick}
+                      disabled={isUploading}
+                      className="w-full bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white font-semibold py-4 px-6 rounded-lg transition-colors flex items-center justify-center gap-3 text-lg"
+                    >
+                      <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      Take Photo with Camera
+                    </button>
+
+                    {/* File Upload Button */}
+                    <button
+                      onClick={handleFileClick}
+                      disabled={isUploading}
+                      className="w-full bg-gray-100 hover:bg-gray-200 disabled:bg-gray-300 text-gray-700 font-semibold py-4 px-6 rounded-lg transition-colors flex items-center justify-center gap-3 text-lg"
+                    >
+                      <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                      </svg>
+                      Choose from Gallery
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-gray-500 text-center">PNG, JPG, GIF up to 10MB</p>
+                </div>
+
+                {/* QR Code Section (for sharing with other devices) */}
+                <div className="border-t pt-6">
+                  <QRCodeGenerator uploadUrl={uploadUrl} />
+                </div>
+              </div>
+            )}
+
+            {/* Hidden Inputs */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileInputChange}
+              className="hidden"
+            />
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileInputChange}
+              className="hidden"
+            />
           </div>
         )}
       </div>
