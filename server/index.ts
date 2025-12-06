@@ -143,7 +143,24 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
           console.log('[Upload API] Image sent to WebSocket session');
         } else {
           console.warn('[Upload API] Socket not found for sessionId:', sessionId);
-          console.log('[Upload API] Available socket IDs:', Array.from(io.sockets.sockets.keys()));
+          const allSocketIds = Array.from(io.sockets.sockets.keys());
+          console.log('[Upload API] Available socket IDs:', allSocketIds);
+          console.log('[Upload API] Total connected sockets:', allSocketIds.length);
+          console.log('[Upload API] SessionId type:', typeof sessionId);
+          console.log('[Upload API] SessionId value:', sessionId);
+          
+          // Try to find a matching socket (case-insensitive or partial match)
+          for (const [socketId, socket] of io.sockets.sockets) {
+            if (socketId === sessionId || socketId.toLowerCase() === sessionId.toLowerCase()) {
+              console.log('[Upload API] Found socket with case-insensitive match:', socketId);
+              socket.emit('image-upload', {
+                url: fileUrl,
+                filename: req.file.filename
+              });
+              console.log('[Upload API] Image sent to matched socket');
+              break;
+            }
+          }
         }
       } else {
         console.warn('[Upload API] WebSocket server not available, cannot route to session');

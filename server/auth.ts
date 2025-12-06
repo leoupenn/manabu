@@ -2,7 +2,17 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { userDb } from './database';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+// Warn if JWT_SECRET is not set - this will cause tokens to become invalid on server restart
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET === 'your-secret-key-change-in-production') {
+  console.error('⚠️  WARNING: JWT_SECRET is not set or using default value!');
+  console.error('⚠️  This will cause all authentication tokens to become invalid if the server restarts.');
+  console.error('⚠️  Please set JWT_SECRET in your .env file with a strong random string.');
+  console.error('⚠️  Example: JWT_SECRET=your-super-secret-random-string-here');
+}
+
+// Use a default only for development, but warn about it
+const SECRET = JWT_SECRET || 'your-secret-key-change-in-production-TEMP-DEV-ONLY';
 const JWT_EXPIRES_IN = '7d';
 
 export interface User {
@@ -54,7 +64,7 @@ export async function registerUser(
     // Generate JWT token
     const token = jwt.sign(
       { userId: user.id, email: user.email },
-      JWT_SECRET,
+      SECRET,
       { expiresIn: JWT_EXPIRES_IN }
     );
 
@@ -102,7 +112,7 @@ export async function loginUser(
     // Generate JWT token
     const token = jwt.sign(
       { userId: user.id, email: user.email },
-      JWT_SECRET,
+      SECRET,
       { expiresIn: JWT_EXPIRES_IN }
     );
 
@@ -127,7 +137,7 @@ export async function loginUser(
 // Verify JWT token
 export function verifyToken(token: string): { valid: boolean; userId?: number; email?: string } {
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: number; email: string };
+    const decoded = jwt.verify(token, SECRET) as { userId: number; email: string };
     return {
       valid: true,
       userId: decoded.userId,

@@ -2,12 +2,26 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 
-const dbPath = path.join(process.cwd(), 'data', 'manabu.db');
+// Use absolute path to ensure database persists across directory changes
+const dbPath = path.resolve(process.cwd(), 'data', 'manabu.db');
 const dbDir = path.dirname(dbPath);
+
+// Log database path for debugging
+console.log('[Database] Database path:', dbPath);
+console.log('[Database] Database directory:', dbDir);
 
 // Ensure data directory exists
 if (!fs.existsSync(dbDir)) {
   fs.mkdirSync(dbDir, { recursive: true });
+  console.log('[Database] Created database directory:', dbDir);
+}
+
+// Check if database file exists
+if (fs.existsSync(dbPath)) {
+  const stats = fs.statSync(dbPath);
+  console.log('[Database] Database file exists, size:', stats.size, 'bytes');
+} else {
+  console.log('[Database] Database file does not exist yet, will be created on first use');
 }
 
 const db = new Database(dbPath);

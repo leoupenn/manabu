@@ -195,6 +195,8 @@ export default function ExplainPage() {
     });
 
     client.on('explanation', (data: unknown) => {
+      console.log('[Explain Page] Explanation event received!');
+      console.log('[Explain Page] Raw data:', data);
       const explanationData = data as { 
         text: string; 
         latex?: string; 
@@ -205,7 +207,13 @@ export default function ExplainPage() {
         audioDuration?: number;
         problem?: string; // For image uploads, this contains the problem text
       };
-      console.log('Explanation received:', explanationData);
+      console.log('[Explain Page] Parsed explanation data:', {
+        hasText: !!explanationData.text,
+        textLength: explanationData.text?.length,
+        hasLatex: !!explanationData.latex,
+        hasRoughJS: !!explanationData.roughJSData,
+        step: explanationData.step
+      });
       console.log('Diagram data (roughJSData):', explanationData.roughJSData ? {
         hasData: true,
         shapesCount: explanationData.roughJSData.shapes?.length || 0,
