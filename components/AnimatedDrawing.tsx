@@ -71,10 +71,14 @@ export default function AnimatedDrawing({
     // Clear and redraw all cues that should be visible at currentTime
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+    // Store generator reference to satisfy TypeScript (we already checked it's not null)
+    const generator = roughGeneratorRef.current;
+    if (!generator) return;
+
     cues.forEach((cue, index) => {
       if (currentTime >= cue.timestamp && !drawnCuesRef.current.has(index)) {
         // Draw this cue
-        drawCue(cue, ctx, roughGeneratorRef.current);
+        drawCue(cue, ctx, generator);
         drawnCuesRef.current.add(index);
         
         if (onCueComplete) {
@@ -82,7 +86,7 @@ export default function AnimatedDrawing({
         }
       } else if (currentTime >= cue.timestamp) {
         // Already drawn, just redraw it
-        drawCue(cue, ctx, roughGeneratorRef.current);
+        drawCue(cue, ctx, generator);
       }
     });
   }, [currentTime, cues, isInitialized, onCueComplete]);
