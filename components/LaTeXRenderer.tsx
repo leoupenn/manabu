@@ -22,7 +22,7 @@ export default function LaTeXRenderer({ latex, displayMode = true, className = '
         try {
           if (displayMode) {
             return (
-              <div key={index} className="my-4 p-4 bg-gray-50 rounded-lg">
+              <div key={index} className="my-4">
                 <BlockMath math={expr} />
               </div>
             );
