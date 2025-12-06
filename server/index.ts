@@ -50,9 +50,12 @@ const corsOptions = {
       return;
     }
     
-    // For production, allow any vercel.app domain or dialoguetech.app
-    if (origin.includes('vercel.app') || origin.includes('localhost') || origin.includes('dialoguetech.app')) {
-      console.log('[CORS] Allowing vercel/localhost/dialoguetech domain:', origin);
+    // For production, allow any vercel.app domain, dialoguetech.app, or dialogueapp.tech
+    if (origin.includes('vercel.app') || 
+        origin.includes('localhost') || 
+        origin.includes('dialoguetech.app') || 
+        origin.includes('dialogueapp.tech')) {
+      console.log('[CORS] Allowing vercel/localhost/dialoguetech/dialogueapp domain:', origin);
       callback(null, true);
       return;
     }
