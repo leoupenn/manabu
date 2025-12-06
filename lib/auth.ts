@@ -312,8 +312,13 @@ export async function getCurrentUser(): Promise<User | null> {
       }
       // If token is invalid, remove it
       if (response.status === 401) {
+        console.log('[Auth Client] 401 Unauthorized - token is invalid or expired');
         removeAuthToken();
         console.log('[Auth Client] Invalid token removed from localStorage');
+        // Dispatch event to notify other components
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('auth-logout'));
+        }
       }
       return null;
     }

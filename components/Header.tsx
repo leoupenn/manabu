@@ -12,11 +12,24 @@ export default function Header() {
 
   const refreshUser = async () => {
     try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+      if (!token) {
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+      
       const currentUser = await getCurrentUser();
       setUser(currentUser);
+      // If getCurrentUser returns null and we have a token, token is invalid
+      // Don't keep checking - let other components handle the redirect
+      if (!currentUser && token) {
+        console.log('[Header] Token exists but user is null - token may be invalid');
+      }
     } catch (error) {
       console.error('[Header] Error refreshing user:', error);
       // Don't set user on error, just clear loading
+      // Don't remove token here - let getCurrentUser handle it
     } finally {
       setLoading(false);
     }
@@ -49,11 +62,25 @@ export default function Header() {
     window.addEventListener('auth-logout', handleLogout);
     
     // Also check periodically (in case storage event doesn't fire in same window)
+    // Use longer interval to avoid excessive API calls
+    // Only check if we have a token but no user (not the other way around)
+    let lastCheckTime = 0;
+    const CHECK_INTERVAL = 5000; // Check every 5 seconds instead of 1 second
+    
     const interval = setInterval(() => {
+      const now = Date.now();
+      // Throttle checks - don't check too frequently
+      if (now - lastCheckTime < CHECK_INTERVAL) {
+        return;
+      }
+      lastCheckTime = now;
+      
       const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
       setUser(currentUser => {
+        // Only refresh if we have a token but no user
+        // Don't refresh if we already have a user (avoid unnecessary calls)
         if (token && !currentUser) {
-          console.log('[Header] Token found but no user, refreshing');
+          console.log('[Header] Token found but no user, refreshing (throttled)');
           refreshUser();
         } else if (!token && currentUser) {
           console.log('[Header] Token removed, clearing user');
@@ -61,7 +88,7 @@ export default function Header() {
         }
         return currentUser;
       });
-    }, 1000);
+    }, CHECK_INTERVAL);
     
     return () => {
       window.removeEventListener('storage', handleStorageChange);
