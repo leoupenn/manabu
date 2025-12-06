@@ -440,24 +440,25 @@ export default function ExplainPage() {
           try {
             blob = new Blob(chunks, { type: audioType });
             const audioUrl = URL.createObjectURL(blob);
-            audioElement = new Audio(audioUrl);
+            const audioElementInstance = new Audio(audioUrl); // Use const to ensure type safety
+            audioElement = audioElementInstance;
             
             if (!audioStartTimeRef.current) {
               audioStartTimeRef.current = Date.now();
             }
             
             // Store audio element reference for pause/resume
-            audioElementRef.current = audioElement;
+            audioElementRef.current = audioElementInstance;
             
             // Set playback speed
-            audioElement.playbackRate = playbackSpeed;
+            audioElementInstance.playbackRate = playbackSpeed;
             
             console.log('Audio element created, will sync text with audio playback, speed:', playbackSpeed);
             
-            audioElement.addEventListener('timeupdate', () => {
+            audioElementInstance.addEventListener('timeupdate', () => {
               // Only update if audio is playing and not paused
-              if (audioElement && !audioElement.paused && !isPausedRef.current && audioElement.duration > 0) {
-                const currentTime = audioElement.currentTime;
+              if (audioElementInstance && !audioElementInstance.paused && !isPausedRef.current && audioElementInstance.duration > 0) {
+                const currentTime = audioElementInstance.currentTime;
                 setAudioTime(currentTime);
                 
                 // Audio sync is now handled by SmoothTextReveal component
@@ -466,11 +467,11 @@ export default function ExplainPage() {
             });
             
             // Audio play event - SmoothTextReveal handles the reveal
-            audioElement.addEventListener('play', () => {
+            audioElementInstance.addEventListener('play', () => {
               console.log('Audio started playing');
             });
             
-            audioElement.onended = () => {
+            audioElementInstance.onended = () => {
               URL.revokeObjectURL(audioUrl);
               isPlayingRef.current = false;
               setIsPlaying(false);
@@ -484,14 +485,14 @@ export default function ExplainPage() {
               }
             };
             
-            audioElement.onerror = (e) => {
+            audioElementInstance.onerror = (e) => {
               console.error('Audio playback error:', e);
               console.error('Audio element error details:', {
-                error: audioElement.error,
-                code: audioElement.error?.code,
-                message: audioElement.error?.message,
-                networkState: audioElement.networkState,
-                readyState: audioElement.readyState
+                error: audioElementInstance.error,
+                code: audioElementInstance.error?.code,
+                message: audioElementInstance.error?.message,
+                networkState: audioElementInstance.networkState,
+                readyState: audioElementInstance.readyState
               });
               isPlayingRef.current = false;
               setIsPlaying(false);
@@ -503,7 +504,7 @@ export default function ExplainPage() {
               }
             };
             
-            await audioElement.play();
+            await audioElementInstance.play();
             break;
           } catch (err) {
             console.error('Error trying audio type', audioType, err);
