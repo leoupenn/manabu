@@ -120,9 +120,20 @@ export async function register(email: string, password: string, name?: string): 
       console.error('[Auth Client] Error details:', {
         message: fetchError.message,
         name: fetchError.name,
-        stack: fetchError.stack
+        type: fetchError.constructor.name,
+        cause: (fetchError as any).cause
       });
-      throw new Error(`Network error: ${fetchError.message}. Check if backend is running and CORS is configured correctly. API URL: ${apiUrl}`);
+      
+      // More specific error message
+      let errorMessage = `Network error: ${fetchError.message}`;
+      if (fetchError.message.includes('Failed to fetch') || fetchError.message.includes('NetworkError')) {
+        errorMessage = `Cannot connect to backend server at ${apiUrl}. Please check:
+1. Is the backend server running on Render?
+2. Is CORS configured to allow requests from ${typeof window !== 'undefined' ? window.location.origin : 'your domain'}?
+3. Check Render logs for any errors`;
+      }
+      
+      throw new Error(errorMessage);
     });
     
     console.log('[Auth Client] Response received:', {

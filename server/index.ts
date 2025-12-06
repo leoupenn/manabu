@@ -28,24 +28,37 @@ const corsOptions = {
   origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
     // Allow requests with no origin (like mobile apps or curl requests)
     if (!origin) {
+      console.log('[CORS] Request with no origin, allowing');
       callback(null, true);
       return;
     }
+    
+    console.log('[CORS] Checking origin:', origin);
+    console.log('[CORS] Allowed origins:', allowedOrigins);
     
     // Check if origin is in allowed list
-    if (allowedOrigins.some(allowed => origin.includes(allowed.replace(/^https?:\/\//, '')))) {
+    if (allowedOrigins.some(allowed => {
+      const allowedDomain = allowed.replace(/^https?:\/\//, '');
+      const originDomain = origin.replace(/^https?:\/\//, '');
+      const matches = origin.includes(allowedDomain) || originDomain.includes(allowedDomain);
+      if (matches) {
+        console.log('[CORS] Origin matches allowed origin:', allowed);
+      }
+      return matches;
+    })) {
       callback(null, true);
       return;
     }
     
-    // For production, allow any vercel.app domain
-    if (origin.includes('vercel.app') || origin.includes('localhost')) {
+    // For production, allow any vercel.app domain or dialoguetech.app
+    if (origin.includes('vercel.app') || origin.includes('localhost') || origin.includes('dialoguetech.app')) {
+      console.log('[CORS] Allowing vercel/localhost/dialoguetech domain:', origin);
       callback(null, true);
       return;
     }
     
     console.warn('[CORS] Blocked origin:', origin);
-    callback(new Error('Not allowed by CORS'));
+    callback(new Error(`Not allowed by CORS: ${origin}`));
   },
   credentials: true,
   allowedHeaders: ['Content-Type', 'Authorization'],
