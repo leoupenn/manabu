@@ -315,22 +315,85 @@ export default function HistoryPage() {
 
             {selectedSession.pages && selectedSession.pages.length > 0 ? (
               <div className="space-y-6">
-                {selectedSession.pages.map((page, index) => (
-                  <div key={page.id} className="border-b border-gray-200 pb-6 last:border-b-0">
-                    <div className="mb-2 text-sm text-gray-500">Page {index + 1}</div>
-                    {page.question && (
-                    <div className="mb-2 text-sm font-semibold text-gray-700">Q: {page.question}</div>
-                    )}
-                    <div className="prose max-w-none">
-                      <TextWithLaTeX text={page.explanation} className="text-gray-800" />
+                {/* Page Navigation Controls */}
+                {selectedSession.pages.length > 1 && (
+                  <div className="flex items-center justify-between bg-gray-50 rounded-lg p-4 mb-6">
+                    <button
+                      onClick={goToPreviousPage}
+                      disabled={currentPageIndex === 0}
+                      className="px-4 py-2 bg-white text-gray-700 rounded-lg hover:bg-gray-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors flex items-center gap-2 border border-gray-300"
+                    >
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                      </svg>
+                      Previous
+                    </button>
+                    
+                    <div className="flex items-center gap-4">
+                      <span className="text-sm text-gray-600">
+                        Page {currentPageIndex + 1} of {selectedSession.pages.length}
+                      </span>
+                      
+                      {/* Page Dots */}
+                      <div className="flex gap-1">
+                        {selectedSession.pages.map((_, index) => (
+                          <button
+                            key={selectedSession.pages![index].id}
+                            onClick={() => goToPage(index)}
+                            className={`w-2 h-2 rounded-full transition-colors ${
+                              index === currentPageIndex 
+                                ? 'bg-blue-500 w-8' 
+                                : 'bg-gray-300 hover:bg-gray-400'
+                            }`}
+                            title={`Go to page ${index + 1}`}
+                          />
+                        ))}
+                      </div>
                     </div>
-                    {page.roughJSData && (
-                      <div className="mt-4 p-4 bg-gray-50 rounded-lg">
-                        <RoughJSRenderer data={page.roughJSData} className="w-full" />
+                    
+                    <button
+                      onClick={goToNextPage}
+                      disabled={currentPageIndex === selectedSession.pages.length - 1}
+                      className="px-4 py-2 bg-white text-gray-700 rounded-lg hover:bg-gray-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors flex items-center gap-2 border border-gray-300"
+                    >
+                      Next
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
+
+                {/* Current Page Display */}
+                {selectedSession.pages[currentPageIndex] && (
+                  <div className="border border-gray-200 rounded-lg p-6 bg-white">
+                    <div className="mb-4 flex items-center justify-between">
+                      <div>
+                        {selectedSession.pages[currentPageIndex].question && (
+                          <div className="mb-2 text-lg font-semibold text-gray-700">
+                            Q: {selectedSession.pages[currentPageIndex].question}
+                          </div>
+                        )}
+                        {selectedSession.pages.length > 1 && (
+                          <div className="text-sm text-gray-500">
+                            Page {currentPageIndex + 1} of {selectedSession.pages.length}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <div className="prose max-w-none">
+                      <TextWithLaTeX text={selectedSession.pages[currentPageIndex].explanation} className="text-gray-800" />
+                    </div>
+                    
+                    {selectedSession.pages[currentPageIndex].roughJSData && (
+                      <div className="mt-6 p-4 bg-gray-50 rounded-lg">
+                        <h3 className="text-lg font-semibold mb-3">Diagram</h3>
+                        <RoughJSRenderer data={selectedSession.pages[currentPageIndex].roughJSData!} className="w-full" />
                       </div>
                     )}
                   </div>
-                ))}
+                )}
               </div>
             ) : (
               <p className="text-gray-500">No pages in this session</p>
