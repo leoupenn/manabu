@@ -267,6 +267,7 @@ export default function ExplainPage() {
     });
 
     // Shared function to process explanations
+    // NOTE: Explanation handler is registered later (after this function is defined)
     const processExplanation = (data: unknown) => {
       console.log('[Explain Page] ===== EXPLANATION RECEIVED =====');
       console.log('[Explain Page] Processing explanation...');
@@ -832,10 +833,18 @@ export default function ExplainPage() {
       }
     };
     
-    // Set up the explanation handler
+    // Set up the explanation handler (MUST be after processExplanation is defined)
     client.on('explanation', (data: unknown) => {
+      console.log('[Explain Page] ===== EXPLANATION EVENT RECEIVED =====');
+      console.log('[Explain Page] WebSocket client connected:', client.isConnected());
+      console.log('[Explain Page] Explanation data received:', {
+        type: typeof data,
+        isObject: typeof data === 'object' && data !== null,
+        keys: typeof data === 'object' && data !== null ? Object.keys(data as object) : []
+      });
       processExplanation(data);
     });
+    console.log('[Explain Page] Explanation handler registered successfully');
     
     // Also listen for custom events (for pending explanations after navigation)
     let websocketExplanationHandler: ((event: Event) => void) | null = null;

@@ -329,13 +329,19 @@ app.post('/api/upload/token/:token', upload.single('image'), async (req, res) =>
       // Emit the image-upload event to trigger processing
       // This will be handled by the socket.on('image-upload') handler in websocket.ts
       // The explanation will be sent back to THIS specific socket (the computer)
+      console.log('[Upload Token API] ===== EMITTING IMAGE-UPLOAD EVENT =====');
+      console.log('[Upload Token API] Socket ID:', socket.id);
+      console.log('[Upload Token API] Socket connected:', socket.connected);
+      console.log('[Upload Token API] Image URL:', fileUrl);
+      console.log('[Upload Token API] Filename:', req.file.filename);
+      
       socket.emit('image-upload', {
         url: fileUrl,
         filename: req.file.filename
       });
       
-      console.log('[Upload Token API] Image sent to WebSocket session successfully');
-      console.log('[Upload Token API] Server will now process the image and send explanation back to socket:', socket.id);
+      console.log('[Upload Token API] Image-upload event emitted successfully');
+      console.log('[Upload Token API] Waiting for WebSocket handler to process and send explanation back...');
       
       // Only consume token after successful upload and socket emission
       validateAndConsumeToken(token);

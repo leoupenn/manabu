@@ -673,21 +673,46 @@ export function setupWebSocket(io: SocketIOServer) {
         console.log('[image-upload] Verifying socket match - targetSessionId:', targetSessionId, 'targetSocket.id:', targetSocket.id);
         
         // Double-check that we're using the correct socket
+        let finalSocket = targetSocket;
         if (targetSocket.id !== targetSessionId) {
           console.error('[image-upload] WARNING: Socket ID mismatch! targetSessionId:', targetSessionId, 'targetSocket.id:', targetSocket.id);
           // Try to find the correct socket
           const correctSocket = io.sockets.sockets.get(targetSessionId);
           if (correctSocket && correctSocket.connected) {
             console.log('[image-upload] Found correct socket, using it instead');
-            correctSocket.emit('explanation', explanationPayload);
+            finalSocket = correctSocket;
           } else {
             console.error('[image-upload] Correct socket not found, using original socket');
-            targetSocket.emit('explanation', explanationPayload);
+            finalSocket = targetSocket;
           }
-        } else {
-          targetSocket.emit('explanation', explanationPayload);
         }
-        console.log('[image-upload] Explanation event emitted successfully to socket:', targetSessionId);
+        
+        // Verify socket is still connected before emitting
+        if (!finalSocket.connected) {
+          console.error('[image-upload] ERROR: Socket is not connected! Cannot emit explanation.');
+          console.error('[image-upload] Socket ID:', finalSocket.id);
+          console.error('[image-upload] Socket disconnected:', finalSocket.disconnected);
+          return; // Don't emit if socket is disconnected
+        }
+        
+        console.log('[image-upload] ===== EMITTING EXPLANATION =====');
+        console.log('[image-upload] Target socket ID:', finalSocket.id);
+        console.log('[image-upload] Target session ID:', targetSessionId);
+        console.log('[image-upload] Socket connected:', finalSocket.connected);
+        console.log('[image-upload] Explanation payload:', {
+          hasText: !!explanationPayload.text,
+          textLength: explanationPayload.text?.length,
+          hasImageUrl: !!explanationPayload.imageUrl,
+          imageUrl: explanationPayload.imageUrl,
+          hasProblem: !!explanationPayload.problem,
+          audioDuration: explanationPayload.audioDuration,
+          hasRoughJS: !!explanationPayload.roughJSData
+        });
+        
+        finalSocket.emit('explanation', explanationPayload);
+        
+        console.log('[image-upload] ===== EXPLANATION EMITTED SUCCESSFULLY =====');
+        console.log('[image-upload] Explanation event emitted to socket:', finalSocket.id);
         
         // Stream audio with proper timing (only if we have audio and audio is enabled)
         console.log('[image-upload] Checking audio buffer, length:', fullAudioBuffer.length);
