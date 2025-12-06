@@ -11,9 +11,15 @@ export default function Header() {
   const router = useRouter();
 
   const refreshUser = async () => {
-    const currentUser = await getCurrentUser();
-    setUser(currentUser);
-    setLoading(false);
+    try {
+      const currentUser = await getCurrentUser();
+      setUser(currentUser);
+    } catch (error) {
+      console.error('[Header] Error refreshing user:', error);
+      // Don't set user on error, just clear loading
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

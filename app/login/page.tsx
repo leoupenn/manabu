@@ -10,17 +10,22 @@ export default function LoginPage() {
 
   useEffect(() => {
     // Check if user is already logged in
-    getCurrentUser().then((user) => {
-      if (user) {
-        console.log('[LoginPage] User already logged in, redirecting to /explain');
-        router.push('/explain');
-      } else {
-        console.log('[LoginPage] No user found, showing login form');
-      }
-    }).catch((error) => {
-      console.error('[LoginPage] Error checking auth status:', error);
-      // Don't redirect on error, let user try to login
-    });
+    // Add delay to ensure page renders first
+    const timer = setTimeout(() => {
+      getCurrentUser().then((user) => {
+        if (user) {
+          console.log('[LoginPage] User already logged in, redirecting to /explain');
+          router.push('/explain');
+        } else {
+          console.log('[LoginPage] No user found, showing login form');
+        }
+      }).catch((error) => {
+        console.error('[LoginPage] Error checking auth status:', error);
+        // Don't redirect on error, let user try to login
+      });
+    }, 100);
+
+    return () => clearTimeout(timer);
   }, [router]);
 
   return (
