@@ -13,13 +13,31 @@ export default function QRCodeGenerator({ uploadUrl }: QRCodeGeneratorProps) {
   useEffect(() => {
     // Use current window location if uploadUrl is relative
     if (typeof window !== 'undefined') {
-      if (uploadUrl.startsWith('/')) {
-        setCurrentUrl(`${window.location.origin}${uploadUrl}`);
+      let finalUrl: string;
+      
+      if (uploadUrl.startsWith('http://') || uploadUrl.startsWith('https://')) {
+        // Already a full URL, use as is
+        finalUrl = uploadUrl;
+      } else if (uploadUrl.startsWith('/')) {
+        // Relative path - construct full URL
+        // Try NEXT_PUBLIC_URL first (for production)
+        const publicUrl = process.env.NEXT_PUBLIC_URL;
+        if (publicUrl && publicUrl.trim()) {
+          const baseUrl = publicUrl.trim().replace(/\/$/, '');
+          finalUrl = `${baseUrl}${uploadUrl}`;
+        } else {
+          // Fallback to current origin
+          finalUrl = `${window.location.origin}${uploadUrl}`;
+        }
       } else {
-        setCurrentUrl(uploadUrl);
+        // Not a path, use as is (might be a full URL without protocol)
+        finalUrl = uploadUrl;
       }
       
-      console.log('[QR Code] Generated URL:', currentUrl || `${window.location.origin}${uploadUrl}`);
+      setCurrentUrl(finalUrl);
+      console.log('[QR Code] Generated URL:', finalUrl);
+      console.log('[QR Code] Input URL:', uploadUrl);
+      console.log('[QR Code] Window origin:', window.location.origin);
     } else {
       setCurrentUrl(uploadUrl);
     }

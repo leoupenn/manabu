@@ -1002,12 +1002,30 @@ export default function ExplainPage() {
                 <p className="text-sm text-gray-600 mb-4">
                   Scan this QR code with your phone to upload a problem image. The explanation will appear on this screen.
                 </p>
-                <QRCodeGenerator 
-                  uploadUrl={typeof window !== 'undefined' 
-                    ? `${window.location.origin}/upload?sessionId=${websocketSessionId}`
-                    : `/upload?sessionId=${websocketSessionId}`
-                  } 
-                />
+                {(() => {
+                  // Construct the upload URL
+                  let uploadUrl: string;
+                  
+                  if (typeof window === 'undefined') {
+                    uploadUrl = `/upload?sessionId=${websocketSessionId}`;
+                  } else {
+                    // Use NEXT_PUBLIC_URL if available (for production)
+                    const publicUrl = process.env.NEXT_PUBLIC_URL;
+                    if (publicUrl && publicUrl.trim()) {
+                      const baseUrl = publicUrl.trim().replace(/\/$/, '');
+                      uploadUrl = `${baseUrl}/upload?sessionId=${websocketSessionId}`;
+                    } else {
+                      // Fallback to current origin
+                      uploadUrl = `${window.location.origin}/upload?sessionId=${websocketSessionId}`;
+                    }
+                  }
+                  
+                  console.log('[Explain Page] QR Code URL:', uploadUrl);
+                  console.log('[Explain Page] Session ID:', websocketSessionId);
+                  console.log('[Explain Page] Window origin:', typeof window !== 'undefined' ? window.location.origin : 'N/A');
+                  
+                  return <QRCodeGenerator uploadUrl={uploadUrl} />;
+                })()}
               </div>
             )}
           </div>
