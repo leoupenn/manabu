@@ -154,13 +154,7 @@ export default function ExplainPage() {
       step?: number; 
       isComplete?: boolean; 
       drawingCues?: DrawingCue[];
-      roughJSData?: {
-        shapes?: Array<{
-          type: string;
-          [key: string]: unknown;
-        }>;
-        [key: string]: unknown;
-      };
+      roughJSData?: RoughJSOutput;
       audioDuration?: number;
       problem?: string; // For image uploads, this contains the problem text
     }) => {
