@@ -233,7 +233,13 @@ export default function ExplanationViewer({
       }
 
       // Reset after sending
-      setIsPaused(false);
+      if (externalIsPaused === undefined) {
+        // Only reset internal pause state if we're managing it internally
+        setInternalIsPaused(false);
+      } else if (externalOnResumeWithoutSubmit) {
+        // If external pause control, use the resume callback
+        externalOnResumeWithoutSubmit();
+      }
       setDrawings([]);
       setCurrentPath([]);
     } catch (error) {
