@@ -1,55 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getApiBaseUrl } from '@/lib/auth';
 
 export default function LandingPage() {
   const router = useRouter();
-  const [password, setPassword] = useState('');
-  const [isUnlocked, setIsUnlocked] = useState(false);
   const [email, setEmail] = useState('');
   const [waitlistStatus, setWaitlistStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
-  const [passwordError, setPasswordError] = useState('');
-
-  // Check if already unlocked (stored in sessionStorage)
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const unlocked = sessionStorage.getItem('landingUnlocked');
-      if (unlocked === 'true') {
-        setIsUnlocked(true);
-      }
-    }
-  }, []);
-
-  const handlePasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordError('');
-
-    try {
-      const apiUrl = getApiBaseUrl();
-      const response = await fetch(`${apiUrl}/api/landing/check-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        setIsUnlocked(true);
-        if (typeof window !== 'undefined') {
-          sessionStorage.setItem('landingUnlocked', 'true');
-        }
-      } else {
-        setPasswordError(data.error || 'Incorrect password');
-      }
-    } catch (error) {
-      console.error('[Landing] Password check error:', error);
-      setPasswordError('Failed to verify password. Please try again.');
-    }
-  };
 
   const handleWaitlistSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,41 +47,6 @@ export default function LandingPage() {
   const handleEnterApp = () => {
     router.push('/login');
   };
-
-  if (!isUnlocked) {
-    return (
-      <main className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-2xl shadow-soft-lg p-8 animate-scale-in">
-          <div className="text-center mb-8">
-            <h1 className="text-4xl font-bold text-gray-900 mb-2">AI Supertutor</h1>
-            <p className="text-gray-600">Enter password to continue</p>
-          </div>
-          
-          <form onSubmit={handlePasswordSubmit} className="space-y-4">
-            <div>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900"
-                autoFocus
-              />
-              {passwordError && (
-                <p className="mt-2 text-sm text-red-600">{passwordError}</p>
-              )}
-            </div>
-            <button
-              type="submit"
-              className="w-full px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700 transition-colors shadow-soft hover:shadow-soft-lg"
-            >
-              Unlock
-            </button>
-          </form>
-        </div>
-      </main>
-    );
-  }
 
   return (
     <main className="min-h-screen bg-white">
