@@ -70,6 +70,7 @@ export interface PracticeProblem {
   problem: string;
   difficulty?: string;
   topic?: string;
+  roughJSData?: RoughJSOutput;
 }
 
 function getAuthHeaders() {

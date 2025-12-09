@@ -1,9 +1,11 @@
 import OpenAI from 'openai';
+import { claudeService, RoughJSOutput } from './claudeService';
 
 export interface PracticeProblem {
   problem: string;
   difficulty?: string;
   topic?: string;
+  roughJSData?: RoughJSOutput;
 }
 
 class PracticeProblemGenerator {
@@ -160,6 +162,54 @@ Return ONLY the JSON object, no markdown, no code blocks, no explanations.`;
 
       if (validProblems.length === 0) {
         throw new Error('No valid problems generated from GPT response');
+      }
+
+      // Detect geometric problems and generate diagrams with Claude
+      const isGeometric = (text: string): boolean => {
+        const lower = text.toLowerCase();
+        const keywords = [
+          'triangle',
+          'circle',
+          'angle',
+          'geometry',
+          'coordinate',
+          'graph',
+          'plot',
+          'diagram',
+          'rectangle',
+          'square',
+          'polygon',
+          'perimeter',
+          'area',
+          'volume',
+          'radius',
+          'diameter',
+          'circumference',
+          'parallel',
+          'perpendicular',
+          'intersect',
+          'quadrilateral',
+          'arc',
+          'sector'
+        ];
+        return keywords.some(k => lower.includes(k));
+      };
+
+      for (const p of validProblems) {
+        if (isGeometric(p.problem)) {
+          try {
+            console.log('[PracticeProblemGenerator] Geometric problem detected, generating diagram with Claude');
+            const diagram = await claudeService.generateDiagram(
+              `A clear diagram to accompany this problem: ${p.problem}`,
+              p.problem
+            );
+            p.roughJSData = diagram;
+            console.log('[PracticeProblemGenerator] Diagram generated with', diagram.shapes?.length || 0, 'shapes');
+          } catch (error) {
+            console.error('[PracticeProblemGenerator] Failed to generate diagram for practice problem:', error);
+            // Continue without diagram
+          }
+        }
       }
 
       console.log('[PracticeProblemGenerator] ✅ Successfully generated', validProblems.length, 'problems');
