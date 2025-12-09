@@ -240,6 +240,22 @@ export default function ExplainPage() {
           console.error('[Explain Page] Error parsing uploaded image:', error);
         }
       }
+
+      // Check for practice problem from history page
+      const practiceProblem = sessionStorage.getItem('practiceProblem');
+      if (practiceProblem) {
+        console.log('[Explain Page] Found practice problem in sessionStorage, sending via text-input');
+        // Store as initial problem for history
+        initialProblemRef.current = practiceProblem;
+        // Send the practice problem as a text input
+        if (client.isConnected()) {
+          client.emit('text-input', practiceProblem);
+        } else {
+          console.warn('[Explain Page] WebSocket not connected, cannot send practice problem');
+        }
+        // Clear from sessionStorage after sending
+        sessionStorage.removeItem('practiceProblem');
+      }
       
       // Now that we have the session ID, request upload token
       console.log('[Explain Page] Requesting upload token after receiving session ID');

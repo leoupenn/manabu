@@ -11,6 +11,7 @@ import { registerUser, loginUser, getAuthUser } from './auth';
 import { historyDb, folderDb, userDb, initializeDatabase } from './database';
 import { generateSessionName } from '../services/sessionNameGenerator';
 import { validateToken, validateAndConsumeToken, getTokenInfo } from './token-manager';
+import { practiceProblemGenerator } from '../services/practiceProblemGenerator';
 
 // Ensure database is initialized
 initializeDatabase();
@@ -799,6 +800,70 @@ app.put('/api/history/session/:sessionId/title', async (req, res) => {
     res.status(500).json({
       success: false,
       error: 'Failed to update session title'
+    });
+  }
+});
+
+app.post('/api/history/session/:sessionId/generate-practice-problems', async (req, res) => {
+  try {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: 'Not authenticated' });
+    }
+
+    const sessionId = parseInt(req.params.sessionId);
+    const { count } = req.body;
+
+    // Validate count
+    const problemCount = Math.min(Math.max(parseInt(count) || 3, 1), 10); // Between 1 and 10
+
+    // Get session to verify ownership and extract problem data
+    const session = historyDb.getSession(sessionId, user.id);
+    if (!session) {
+      return res.status(404).json({ success: false, error: 'Session not found' });
+    }
+
+    // Extract problem and solution from session
+    if (!session.pages || session.pages.length === 0) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Session has no pages. Cannot generate practice problems without a solved problem.' 
+      });
+    }
+
+    // Extract problem and solution from first page
+    const firstPage = session.pages[0];
+    const originalProblem = session.question || session.initialProblem || firstPage.explanation?.substring(0, 200) || 'Math problem';
+    const solution = firstPage.explanation || 'Solution explanation';
+
+    console.log('[Practice Problems API] Generating', problemCount, 'problems for session', sessionId);
+    console.log('[Practice Problems API] Original problem:', originalProblem.substring(0, 100));
+
+    try {
+      const problems = await practiceProblemGenerator.generateSimilarProblems(
+        originalProblem,
+        solution,
+        session.domain,
+        problemCount
+      );
+
+      res.json({ 
+        success: true, 
+        problems 
+      });
+    } catch (error) {
+      console.error('[Practice Problems API] Error generating problems:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: 'Failed to generate practice problems',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  } catch (error) {
+    console.error('[Practice Problems API] Error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to generate practice problems'
     });
   }
 });

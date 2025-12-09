@@ -16,7 +16,10 @@ import {
   getHistoryFolder,
   HistoryFolder,
   getApiBaseUrl,
+  generatePracticeProblems,
+  PracticeProblem,
 } from '@/lib/history';
+import PracticeProblemModal from '@/components/PracticeProblemModal';
 import Link from 'next/link';
 import Image from 'next/image';
 import TextWithLaTeX from '@/components/TextWithLaTeX';
@@ -98,6 +101,10 @@ export default function HistoryPage() {
   const [showFolderImageUpload, setShowFolderImageUpload] = useState<number | null>(null);
   const [imageLoadErrors, setImageLoadErrors] = useState<Set<number>>(new Set());
   const [currentPageIndex, setCurrentPageIndex] = useState<number>(0);
+  const [showPracticeModal, setShowPracticeModal] = useState(false);
+  const [practiceProblems, setPracticeProblems] = useState<PracticeProblem[]>([]);
+  const [generatingProblems, setGeneratingProblems] = useState(false);
+  const [problemCount, setProblemCount] = useState(3);
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -309,7 +316,7 @@ export default function HistoryPage() {
     );
   }
 
-  if (selectedSession) {
+  if (selectedSession && !showPracticeModal) {
   return (
     <div className="min-h-screen bg-gray-50 p-8">
       <div className="max-w-7xl mx-auto">
@@ -320,7 +327,49 @@ export default function HistoryPage() {
                 </h2>
               <p className="text-sm text-gray-500 mt-1">{formatDate(selectedSession.created_at)}</p>
               </div>
-              <div className="flex gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 bg-gray-50 px-3 py-2 rounded-lg border border-gray-200">
+                  <label htmlFor="problemCount" className="text-sm text-gray-600 whitespace-nowrap">
+                    Problems:
+                  </label>
+                  <input
+                    id="problemCount"
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={problemCount}
+                    onChange={(e) => {
+                      const count = Math.min(Math.max(parseInt(e.target.value) || 3, 1), 10);
+                      setProblemCount(count);
+                    }}
+                    className="w-16 px-2 py-1 border border-gray-300 rounded text-sm text-gray-900 bg-white"
+                    disabled={generatingProblems}
+                  />
+                </div>
+                <button
+                  onClick={async () => {
+                    if (!selectedSession) return;
+                    setGeneratingProblems(true);
+                    setShowPracticeModal(true);
+                    try {
+                      const problems = await generatePracticeProblems(selectedSession.id, problemCount);
+                      setPracticeProblems(problems);
+                    } catch (error) {
+                      console.error('Failed to generate practice problems:', error);
+                      alert('Failed to generate practice problems. Please try again.');
+                      setShowPracticeModal(false);
+                    } finally {
+                      setGeneratingProblems(false);
+                    }
+                  }}
+                  disabled={generatingProblems || !selectedSession.pages || selectedSession.pages.length === 0}
+                  className="px-6 py-3 bg-green-600 text-white rounded-xl font-medium shadow-soft hover:bg-green-700 hover:shadow-soft-lg transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center gap-2"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                  </svg>
+                  Generate Similar Problems
+                </button>
                 <button
                   onClick={() => setSelectedSession(null)}
                   className="border-2 border-blue-600 text-blue-600 px-6 py-3 rounded-xl font-medium hover:bg-blue-600 hover:text-white transform hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
@@ -959,6 +1008,33 @@ export default function HistoryPage() {
           >
             Drop here to move to root folder
           </div>
+        )}
+
+        {/* Practice Problem Modal */}
+        {showPracticeModal && (
+          <PracticeProblemModal
+            problems={practiceProblems}
+            onClose={() => {
+              setShowPracticeModal(false);
+              setPracticeProblems([]);
+            }}
+            onGenerateMore={async () => {
+              if (!selectedSession) return;
+              setGeneratingProblems(true);
+              try {
+                const problems = await generatePracticeProblems(selectedSession.id, problemCount);
+                setPracticeProblems(problems);
+              } catch (error) {
+                console.error('Failed to generate practice problems:', error);
+                alert('Failed to generate practice problems. Please try again.');
+              } finally {
+                setGeneratingProblems(false);
+              }
+            }}
+            generating={generatingProblems}
+            problemCount={problemCount}
+            onProblemCountChange={setProblemCount}
+          />
         )}
       </div>
     </div>

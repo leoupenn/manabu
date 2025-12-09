@@ -66,6 +66,12 @@ export interface HistoryFolder {
   updatedAt: string;
 }
 
+export interface PracticeProblem {
+  problem: string;
+  difficulty?: string;
+  topic?: string;
+}
+
 function getAuthHeaders() {
   const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
   const headers: Record<string, string> = {
@@ -365,6 +371,39 @@ export async function deleteHistoryFolder(folderId: number): Promise<boolean> {
   } catch (error) {
     console.error('Failed to delete folder:', error);
     return false;
+  }
+}
+
+export async function generatePracticeProblems(
+  sessionId: number,
+  count: number = 3
+): Promise<PracticeProblem[]> {
+  try {
+    const apiUrl = getApiBaseUrl();
+    console.log('[History Client] Generating practice problems for session', sessionId, 'count:', count);
+    
+    const response = await fetch(`${apiUrl}/api/history/session/${sessionId}/generate-practice-problems`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ count }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('[History Client] Failed to generate practice problems:', response.status, errorText);
+      throw new Error(`Failed to generate practice problems: ${errorText}`);
+    }
+
+    const data = await response.json();
+    if (data.success && data.problems) {
+      console.log('[History Client] Generated', data.problems.length, 'practice problems');
+      return data.problems;
+    } else {
+      throw new Error(data.error || 'Failed to generate practice problems');
+    }
+  } catch (error) {
+    console.error('[History Client] Error generating practice problems:', error);
+    throw error;
   }
 }
 
