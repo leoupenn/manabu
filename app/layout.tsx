@@ -3,7 +3,7 @@ import "./globals.css";
 import ConditionalHeader from "@/components/ConditionalHeader";
 
 export const metadata: Metadata = {
-  title: "AI Supertutor",
+  title: "MUGEN - AI Supertutor",
   description: "An intelligent tutoring system that listens and adapts",
 };
 
