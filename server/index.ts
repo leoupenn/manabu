@@ -8,7 +8,7 @@ import path from 'path';
 import fs from 'fs';
 import { setupWebSocket, processImageUpload } from './websocket';
 import { registerUser, loginUser, getAuthUser } from './auth';
-import { historyDb, folderDb, userDb, initializeDatabase } from './database';
+import { historyDb, folderDb, userDb, waitlistDb, initializeDatabase } from './database';
 import { generateSessionName } from '../services/sessionNameGenerator';
 import { validateToken, validateAndConsumeToken, getTokenInfo } from './token-manager';
 import { practiceProblemGenerator } from '../services/practiceProblemGenerator';
@@ -1203,6 +1203,49 @@ app.get('/api/health', (req, res) => {
     port: PORT,
     timestamp: new Date().toISOString()
   });
+});
+
+// Landing page endpoints
+app.post('/api/landing/check-password', (req, res) => {
+  const { password } = req.body;
+  const correctPassword = process.env.LANDING_PASSWORD || 'default-password-change-me';
+  
+  if (password === correctPassword) {
+    res.json({ success: true });
+  } else {
+    res.status(401).json({ success: false, error: 'Incorrect password' });
+  }
+});
+
+app.post('/api/landing/waitlist', (req, res) => {
+  try {
+    const { email } = req.body;
+    
+    if (!email || typeof email !== 'string' || !email.includes('@')) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Please provide a valid email address' 
+      });
+    }
+
+    const result = waitlistDb.add(email);
+    
+    if (result.success) {
+      console.log('[Waitlist] New signup:', email);
+      res.json({ success: true, message: 'Successfully added to waitlist' });
+    } else {
+      res.status(400).json({ 
+        success: false, 
+        error: result.error || 'Failed to add to waitlist' 
+      });
+    }
+  } catch (error) {
+    console.error('[Waitlist] Error:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to add to waitlist. Please try again.' 
+    });
+  }
 });
 
 // Root endpoint

@@ -135,6 +135,15 @@ export function initializeDatabase() {
     )
   `);
 
+  // Waitlist table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS waitlist (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT UNIQUE NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
   // Create indexes for better query performance
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_history_folders_user_id ON history_folders(user_id);
@@ -143,6 +152,7 @@ export function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS idx_history_sessions_folder_id ON history_sessions(folder_id);
     CREATE INDEX IF NOT EXISTS idx_history_sessions_created_at ON history_sessions(created_at);
     CREATE INDEX IF NOT EXISTS idx_history_pages_session_id ON history_pages(session_id);
+    CREATE INDEX IF NOT EXISTS idx_waitlist_email ON waitlist(email);
   `);
 
   console.log('Database initialized successfully');
@@ -449,6 +459,33 @@ export const historyDb = {
       WHERE id = ? AND user_id = ?
     `);
     return stmt.run(sessionId, userId);
+  }
+};
+
+// Waitlist operations
+export const waitlistDb = {
+  add: (email: string) => {
+    try {
+      const stmt = db.prepare('INSERT INTO waitlist (email) VALUES (?)');
+      const result = stmt.run(email.toLowerCase().trim());
+      return { success: true, id: result.lastInsertRowid };
+    } catch (e: any) {
+      if (e.message.includes('UNIQUE constraint failed')) {
+        return { success: false, error: 'Email already on waitlist' };
+      }
+      throw e;
+    }
+  },
+
+  getAll: () => {
+    const stmt = db.prepare('SELECT * FROM waitlist ORDER BY created_at DESC');
+    return stmt.all() as Array<{ id: number; email: string; created_at: string }>;
+  },
+
+  count: () => {
+    const stmt = db.prepare('SELECT COUNT(*) as count FROM waitlist');
+    const result = stmt.get() as { count: number };
+    return result.count;
   }
 };
 
