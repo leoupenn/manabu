@@ -53,6 +53,14 @@ class PracticeProblemGenerator {
       console.log('[PracticeProblemGenerator] Domain:', domain || 'not specified');
 
     try {
+      if (!this.client) {
+        throw new Error('OpenAI client not initialized. Please set OPENAI_API_KEY.');
+      }
+
+      if (!claudeService) {
+        console.error('[PracticeProblemGenerator] Claude service not available');
+      }
+
       // Build prompt for GPT to generate similar problems
       const prompt = `You are a math tutor creating practice problems. Generate ${count} similar practice problems based on the following solved problem.
 
@@ -190,7 +198,13 @@ Return ONLY the JSON object, no markdown, no code blocks, no explanations.`;
           'intersect',
           'quadrilateral',
           'arc',
-          'sector'
+          'sector',
+          '\\triangle',
+          '\\angle',
+          '\\pi',
+          'sin',
+          'cos',
+          'tan'
         ];
         return keywords.some(k => lower.includes(k));
       };

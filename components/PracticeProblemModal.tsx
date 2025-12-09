@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { PracticeProblem } from '@/lib/history';
 import RoughJSRenderer from './RoughJSRenderer';
+import TextWithLaTeX from './TextWithLaTeX';
 import { useRouter } from 'next/navigation';
 
 interface PracticeProblemModalProps {
@@ -97,11 +98,18 @@ export default function PracticeProblemModal({
                           </span>
                         )}
                       </div>
-                      <p className="text-gray-900 font-medium">{problem.problem}</p>
+                    <div className="text-gray-900 font-medium">
+                      <TextWithLaTeX text={problem.problem} />
+                    </div>
                     {problem.roughJSData && problem.roughJSData.shapes && problem.roughJSData.shapes.length > 0 && (
                       <div className="mt-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
                         <h4 className="text-sm font-semibold text-gray-700 mb-2">Diagram</h4>
                         <RoughJSRenderer data={problem.roughJSData} />
+                      </div>
+                    )}
+                    {(!problem.roughJSData || !problem.roughJSData.shapes?.length) && (
+                      <div className="mt-3 text-xs text-gray-500">
+                        No diagram provided for this problem.
                       </div>
                     )}
                     </div>
