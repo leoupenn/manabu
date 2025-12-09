@@ -6,14 +6,15 @@ import Header from './Header';
 
 export default function ConditionalHeader() {
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
+  const [shouldShow, setShouldShow] = useState(false);
   
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    // Only show header if we're NOT on the landing page
+    setShouldShow(pathname !== '/');
+  }, [pathname]);
   
-  // Hide header on landing page - wait for mount to avoid flash
-  if (!mounted || pathname === '/') {
+  // Never show header on landing page
+  if (pathname === '/' || !shouldShow) {
     return null;
   }
   

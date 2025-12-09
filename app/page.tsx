@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { getApiBaseUrl } from '@/lib/auth';
 
@@ -9,6 +9,28 @@ export default function LandingPage() {
   const [email, setEmail] = useState('');
   const [waitlistStatus, setWaitlistStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
+
+  // Force hide any header elements on landing page
+  useEffect(() => {
+    // Hide all header elements
+    const headers = document.querySelectorAll('header');
+    headers.forEach(header => {
+      (header as HTMLElement).style.display = 'none';
+    });
+
+    // Also ensure body/html have no top spacing
+    document.body.style.marginTop = '0';
+    document.body.style.paddingTop = '0';
+    document.documentElement.style.marginTop = '0';
+    document.documentElement.style.paddingTop = '0';
+
+    // Cleanup function to restore headers when leaving page
+    return () => {
+      headers.forEach(header => {
+        (header as HTMLElement).style.display = '';
+      });
+    };
+  }, []);
 
   const handleWaitlistSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +70,7 @@ export default function LandingPage() {
     router.push('/login');
   };
 
-  return (
+    return (
     <main className="min-h-screen bg-white" style={{ marginTop: 0, paddingTop: 0 }}>
       {/* Hero Section */}
       <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-emerald-50/30 to-teal-50/40">
@@ -98,7 +120,7 @@ export default function LandingPage() {
               An AI superteacher that actually teaches like a real tutor—listening, adapting, and responding to your needs in real-time.
             </p>
           </div>
-
+          
           <div className="grid md:grid-cols-2 gap-8 lg:gap-12">
             <div className="bg-gradient-to-br from-emerald-50/50 to-teal-50/50 rounded-3xl overflow-hidden border border-emerald-100/50 shadow-sm hover:shadow-lg transition-all duration-300">
               <div className="aspect-video bg-gradient-to-br from-emerald-100/30 to-teal-100/30 relative">
@@ -207,7 +229,7 @@ export default function LandingPage() {
                 </p>
               </div>
             </div>
-          </div>
+        </div>
         </section>
 
         {/* See It In Action - Video Showcase */}
@@ -216,8 +238,8 @@ export default function LandingPage() {
             <h2 className="text-4xl font-bold text-gray-900 mb-4">See It In Action</h2>
             <p className="text-xl text-gray-600 max-w-3xl mx-auto">
               Watch how AI Supertutor transforms learning with interactive explanations
-            </p>
-          </div>
+          </p>
+        </div>
 
           <div className="grid md:grid-cols-2 gap-8 lg:gap-12">
             {/* Video: Hand-drawn Explanations */}
@@ -536,7 +558,7 @@ export default function LandingPage() {
         <section className="mb-20">
           <div className="text-center mb-12">
             <h2 className="text-4xl font-bold text-gray-900 mb-4">Key Features</h2>
-          </div>
+        </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             <div className="p-6 bg-gray-50 rounded-xl border border-gray-200">
@@ -572,44 +594,44 @@ export default function LandingPage() {
             <h2 className="text-3xl sm:text-4xl font-bold mb-4">Join the Waitlist</h2>
             <p className="text-lg text-white/90 mb-8 max-w-xl mx-auto">
               Be among the first to experience AI Supertutor when it launches. Get early access and help shape the future of personalized learning.
-            </p>
+          </p>
 
-            {waitlistStatus === 'success' ? (
+          {waitlistStatus === 'success' ? (
               <div className="bg-white/20 backdrop-blur-sm rounded-2xl p-8 border border-white/30">
                 <svg className="w-16 h-16 text-white mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
                 <h3 className="text-2xl font-semibold mb-2">You&apos;re on the list!</h3>
                 <p className="text-white/90">We&apos;ll notify you when AI Supertutor is ready.</p>
-              </div>
-            ) : (
-              <form onSubmit={handleWaitlistSubmit} className="space-y-4">
-                <div>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Enter your email address"
-                    required
+            </div>
+          ) : (
+            <form onSubmit={handleWaitlistSubmit} className="space-y-4">
+              <div>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your email address"
+                  required
                     className="w-full px-6 py-4 bg-white text-gray-900 rounded-xl focus:outline-none focus:ring-4 focus:ring-white/50 border-0 text-lg placeholder-gray-500"
-                    disabled={waitlistStatus === 'loading'}
-                  />
-                  {errorMessage && (
-                    <p className="mt-2 text-sm text-red-200">{errorMessage}</p>
-                  )}
-                </div>
-                <button
-                  type="submit"
                   disabled={waitlistStatus === 'loading'}
+                />
+                {errorMessage && (
+                    <p className="mt-2 text-sm text-red-200">{errorMessage}</p>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={waitlistStatus === 'loading'}
                   className="w-full px-8 py-4 bg-white text-[#6B8E7F] rounded-xl font-semibold hover:bg-white/90 transition-colors shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed text-lg"
-                >
-                  {waitlistStatus === 'loading' ? 'Joining...' : 'Join Waitlist'}
-                </button>
-              </form>
-            )}
+              >
+                {waitlistStatus === 'loading' ? 'Joining...' : 'Join Waitlist'}
+              </button>
+            </form>
+          )}
           </div>
         </section>
-      </div>
+        </div>
 
       {/* Footer */}
       <footer className="bg-gradient-to-br from-slate-50 to-emerald-50/20 border-t border-gray-200 py-12">
@@ -631,14 +653,14 @@ export default function LandingPage() {
               <p className="text-sm text-gray-600">&copy; {new Date().getFullYear()} All rights reserved.</p>
             </div>
             <div className="flex items-center space-x-6">
-              <button
-                onClick={handleEnterApp}
+          <button
+            onClick={handleEnterApp}
                 className="text-[#6B8E7F] hover:text-[#5A7A6B] transition-colors font-medium underline decoration-2 underline-offset-4"
-              >
+          >
                 Access Application
-              </button>
-            </div>
-          </div>
+          </button>
+        </div>
+      </div>
         </div>
       </footer>
     </main>
