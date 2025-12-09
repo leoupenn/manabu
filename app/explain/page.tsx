@@ -1297,6 +1297,50 @@ export default function ExplainPage() {
               
               {currentPage ? (
                 <div ref={explanationContainerRef} data-explanation-container className="relative">
+                  {/* Show diagrams FIRST, before explanation text */}
+                  {currentPage.roughJSData ? (
+                    currentPage.roughJSData.shapes && currentPage.roughJSData.shapes.length > 0 ? (
+                      <div className="mb-6 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+                        <div className="flex items-center justify-between mb-3">
+                          <h3 className="text-lg font-semibold text-blue-900 flex items-center gap-2">
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            Diagram ({currentPage.roughJSData.shapes.length} shapes)
+                          </h3>
+                          <span className="text-xs text-blue-600 bg-blue-100 px-2 py-1 rounded">
+                            ✓ Validated
+                          </span>
+                        </div>
+                        <RoughJSRenderer data={currentPage.roughJSData} />
+                        <div className="mt-2 text-xs text-blue-700">
+                          Canvas: {currentPage.roughJSData.canvasWidth || 800} × {currentPage.roughJSData.canvasHeight || 600}px
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mb-6 p-4 bg-yellow-50 border-2 border-yellow-200 rounded-lg">
+                        <div className="flex items-center gap-2 mb-2">
+                          <svg className="w-5 h-5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                          </svg>
+                          <h3 className="text-lg font-semibold text-yellow-900">Diagram Validation Failed</h3>
+                        </div>
+                        <p className="text-yellow-800 text-sm mb-2">
+                          Diagram data was received but contains no valid shapes to render.
+                        </p>
+                        <details className="mt-2">
+                          <summary className="text-xs text-yellow-700 cursor-pointer hover:text-yellow-900">
+                            View diagram data (for debugging)
+                          </summary>
+                          <pre className="mt-2 text-xs bg-yellow-100 p-2 rounded overflow-auto max-h-40">
+                            {JSON.stringify(currentPage.roughJSData, null, 2)}
+                          </pre>
+                        </details>
+                      </div>
+                    )
+                  ) : null}
+                  
+                  {/* Explanation text comes after diagram */}
                   <ExplanationViewer
                     explanation={currentPage.explanation}
                     latex={currentPage.latex}
@@ -1317,25 +1361,6 @@ export default function ExplainPage() {
                       isPlaying={isPlaying}
                       currentTime={audioTime}
                     />
-                  )}
-                  {currentPage.roughJSData ? (
-                    currentPage.roughJSData.shapes && currentPage.roughJSData.shapes.length > 0 ? (
-                      <div className="mt-6">
-                        <h3 className="text-lg font-semibold mb-3">Diagram</h3>
-                        <RoughJSRenderer data={currentPage.roughJSData} />
-                      </div>
-                    ) : (
-                      <div className="mt-6 text-yellow-600 text-sm">
-                        ⚠️ Diagram data received but no shapes to render. Check console for details.
-                        <div className="mt-2 text-xs text-gray-500">
-                          Diagram data: {JSON.stringify(currentPage.roughJSData, null, 2).substring(0, 200)}
-                        </div>
-                      </div>
-                    )
-                  ) : (
-                    <div className="mt-6 text-gray-400 text-sm">
-                      {/* No diagram data - this is normal for non-geometric questions */}
-                    </div>
                   )}
                 </div>
               ) : (

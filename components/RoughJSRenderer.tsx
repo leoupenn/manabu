@@ -14,23 +14,42 @@ export default function RoughJSRenderer({ data, className = '' }: RoughJSRendere
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    console.log('[RoughJSRenderer] Rendering diagram, data:', {
+    console.log('[RoughJSRenderer] ===== RENDERING DIAGRAM =====');
+    console.log('[RoughJSRenderer] Data validation:', {
       hasData: !!data,
       hasShapes: !!data?.shapes,
+      shapesIsArray: Array.isArray(data?.shapes),
       shapesCount: data?.shapes?.length || 0,
       canvasWidth: data?.canvasWidth,
       canvasHeight: data?.canvasHeight
     });
     
     if (!canvasRef.current) {
-      console.warn('[RoughJSRenderer] Canvas ref not available');
+      console.error('[RoughJSRenderer] ❌ Canvas ref not available');
       return;
     }
     
-    if (!data || !data.shapes || !Array.isArray(data.shapes) || data.shapes.length === 0) {
-      console.warn('[RoughJSRenderer] No shapes to render');
+    if (!data) {
+      console.error('[RoughJSRenderer] ❌ No data provided');
       return;
     }
+    
+    if (!data.shapes) {
+      console.error('[RoughJSRenderer] ❌ Data missing shapes property');
+      return;
+    }
+    
+    if (!Array.isArray(data.shapes)) {
+      console.error('[RoughJSRenderer] ❌ Shapes is not an array:', typeof data.shapes);
+      return;
+    }
+    
+    if (data.shapes.length === 0) {
+      console.warn('[RoughJSRenderer] ⚠️ Shapes array is empty');
+      return;
+    }
+    
+    console.log('[RoughJSRenderer] ✅ Data validated, proceeding with render');
 
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
@@ -49,7 +68,10 @@ export default function RoughJSRenderer({ data, className = '' }: RoughJSRendere
     ctx.clearRect(0, 0, width, height);
 
     // Render each shape
-    data.shapes.forEach((shape: RoughJSShape) => {
+    let renderedCount = 0;
+    let errorCount = 0;
+    
+    data.shapes.forEach((shape: RoughJSShape, index: number) => {
       const options = {
         stroke: shape.options?.stroke || '#3b82f6',
         strokeWidth: shape.options?.strokeWidth || 2,
@@ -66,18 +88,30 @@ export default function RoughJSRenderer({ data, className = '' }: RoughJSRendere
               const start = shape.path[0];
               const end = shape.path[shape.path.length - 1];
               generator.line(start.x, start.y, end.x, end.y, options);
+              renderedCount++;
+            } else {
+              console.warn(`[RoughJSRenderer] Line shape ${index} invalid: path needs at least 2 points`);
+              errorCount++;
             }
             break;
 
           case 'circle':
             if (shape.x !== undefined && shape.y !== undefined && shape.radius) {
               generator.circle(shape.x, shape.y, shape.radius * 2, options);
+              renderedCount++;
+            } else {
+              console.warn(`[RoughJSRenderer] Circle shape ${index} invalid: missing x, y, or radius`);
+              errorCount++;
             }
             break;
 
           case 'rectangle':
             if (shape.x !== undefined && shape.y !== undefined && shape.width && shape.height) {
               generator.rectangle(shape.x, shape.y, shape.width, shape.height, options);
+              renderedCount++;
+            } else {
+              console.warn(`[RoughJSRenderer] Rectangle shape ${index} invalid: missing dimensions`);
+              errorCount++;
             }
             break;
 
@@ -90,6 +124,10 @@ export default function RoughJSRenderer({ data, className = '' }: RoughJSRendere
                 shape.height,
                 options
               );
+              renderedCount++;
+            } else {
+              console.warn(`[RoughJSRenderer] Ellipse shape ${index} invalid: missing dimensions`);
+              errorCount++;
             }
             break;
 
@@ -101,6 +139,10 @@ export default function RoughJSRenderer({ data, className = '' }: RoughJSRendere
                 pathString += ` L ${shape.path[i].x} ${shape.path[i].y}`;
               }
               generator.path(pathString, options);
+              renderedCount++;
+            } else {
+              console.warn(`[RoughJSRenderer] Path shape ${index} invalid: path is empty`);
+              errorCount++;
             }
             break;
 
@@ -117,16 +159,28 @@ export default function RoughJSRenderer({ data, className = '' }: RoughJSRendere
                 false,
                 options
               );
+              renderedCount++;
+            } else {
+              console.warn(`[RoughJSRenderer] Arc shape ${index} invalid: missing required fields`);
+              errorCount++;
             }
             break;
 
           default:
-            console.warn(`Unknown shape type: ${shape.type}`);
+            console.warn(`[RoughJSRenderer] Unknown shape type "${shape.type}" at index ${index}`);
+            errorCount++;
         }
       } catch (error) {
-        console.error(`Error rendering ${shape.type}:`, error);
+        console.error(`[RoughJSRenderer] Error rendering ${shape.type} at index ${index}:`, error);
+        errorCount++;
       }
     });
+    
+    console.log('[RoughJSRenderer] ===== RENDER COMPLETE =====');
+    console.log(`[RoughJSRenderer] ✅ Successfully rendered: ${renderedCount} shapes`);
+    if (errorCount > 0) {
+      console.warn(`[RoughJSRenderer] ⚠️ Failed to render: ${errorCount} shapes`);
+    }
   }, [data]);
 
   return (

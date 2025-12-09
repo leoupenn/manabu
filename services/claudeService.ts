@@ -160,7 +160,75 @@ Output ONLY the JSON, no markdown, no code blocks, no explanations.`;
         throw new Error('Invalid JSON structure: missing shapes array');
       }
 
-      console.log('[ClaudeService] Successfully parsed diagram with', parsed.shapes.length, 'shapes');
+      // Validate each shape
+      const validShapes: RoughJSShape[] = [];
+      for (let i = 0; i < parsed.shapes.length; i++) {
+        const shape = parsed.shapes[i];
+        
+        // Check required fields
+        if (!shape.type) {
+          console.warn(`[ClaudeService] Shape ${i} missing type, skipping`);
+          continue;
+        }
+
+        // Validate shape based on type
+        let isValid = false;
+        switch (shape.type) {
+          case 'line':
+            isValid = !!(shape.path && Array.isArray(shape.path) && shape.path.length >= 2);
+            if (!isValid) console.warn(`[ClaudeService] Invalid line shape ${i}: path must have at least 2 points`);
+            break;
+          case 'circle':
+            isValid = !!(shape.x !== undefined && shape.y !== undefined && shape.radius !== undefined && shape.radius > 0);
+            if (!isValid) console.warn(`[ClaudeService] Invalid circle shape ${i}: missing x, y, or radius`);
+            break;
+          case 'rectangle':
+            isValid = !!(shape.x !== undefined && shape.y !== undefined && shape.width !== undefined && shape.height !== undefined && shape.width > 0 && shape.height > 0);
+            if (!isValid) console.warn(`[ClaudeService] Invalid rectangle shape ${i}: missing or invalid dimensions`);
+            break;
+          case 'ellipse':
+            isValid = !!(shape.x !== undefined && shape.y !== undefined && shape.width !== undefined && shape.height !== undefined && shape.width > 0 && shape.height > 0);
+            if (!isValid) console.warn(`[ClaudeService] Invalid ellipse shape ${i}: missing or invalid dimensions`);
+            break;
+          case 'path':
+            isValid = !!(shape.path && Array.isArray(shape.path) && shape.path.length > 0);
+            if (!isValid) console.warn(`[ClaudeService] Invalid path shape ${i}: path must have at least 1 point`);
+            break;
+          case 'arc':
+            isValid = !!(shape.x !== undefined && shape.y !== undefined && shape.radius !== undefined && shape.radius > 0 && shape.startAngle !== undefined && shape.endAngle !== undefined);
+            if (!isValid) console.warn(`[ClaudeService] Invalid arc shape ${i}: missing required fields`);
+            break;
+          default:
+            console.warn(`[ClaudeService] Unknown shape type "${shape.type}" for shape ${i}, skipping`);
+            continue;
+        }
+
+        if (isValid) {
+          validShapes.push(shape);
+        }
+      }
+
+      if (validShapes.length === 0) {
+        console.error('[ClaudeService] ❌ No valid shapes found after validation');
+        console.error('[ClaudeService] Original shapes count:', parsed.shapes.length);
+        throw new Error('No valid shapes found in diagram. All shapes failed validation.');
+      }
+
+      // Update parsed object with validated shapes
+      parsed.shapes = validShapes;
+
+      console.log('[ClaudeService] ✅ Successfully validated diagram');
+      console.log('[ClaudeService] Valid shapes:', validShapes.length, 'out of', parsed.shapes.length);
+      console.log('[ClaudeService] Canvas size:', parsed.canvasWidth || 800, 'x', parsed.canvasHeight || 600);
+      
+      // Log shape types for debugging
+      const shapeTypes = validShapes.map(s => s.type);
+      const typeCounts = shapeTypes.reduce((acc, type) => {
+        acc[type] = (acc[type] || 0) + 1;
+        return acc;
+      }, {} as Record<string, number>);
+      console.log('[ClaudeService] Shape types:', typeCounts);
+
       return parsed;
     } catch (error) {
       console.error('[ClaudeService] ===== CLAUDE API ERROR =====');

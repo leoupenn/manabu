@@ -1,0 +1,21 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="infinityGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" style="stop-color:#7A9B8A;stop-opacity:1" />
+      <stop offset="50%" style="stop-color:#6B8E7F;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#5A7A6B;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Infinity symbol (∞) - left loop -->
+  <path d="M10 16C10 13.79 11.79 12 14 12C15.1 12 16.05 12.45 16.7 13.15L19.3 15.85C19.95 16.55 20.9 17 22 17C24.21 17 26 15.21 26 13C26 10.79 24.21 9 22 9C20.9 9 19.95 9.45 19.3 10.15L16.7 7.45C16.05 6.75 15.1 6.3 14 6.3C11.79 6.3 10 8.09 10 10.3V16Z" 
+        fill="url(#infinityGrad)" 
+        stroke="#5A7A6B" 
+        stroke-width="0.5"/>
+  
+  <!-- Infinity symbol (∞) - right loop -->
+  <path d="M22 16C22 18.21 20.21 20 18 20C16.9 20 15.95 19.55 15.3 18.85L12.7 16.15C12.05 15.45 11.1 15 10 15C7.79 15 6 16.79 6 19C6 21.21 7.79 23 10 23C11.1 23 12.05 22.55 12.7 21.85L15.3 24.55C15.95 25.25 16.9 25.7 18 25.7C20.21 25.7 22 23.91 22 21.7V16Z" 
+        fill="url(#infinityGrad)" 
+        stroke="#5A7A6B" 
+        stroke-width="0.5"/>
+</svg>
