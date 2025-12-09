@@ -1248,6 +1248,25 @@ app.post('/api/landing/waitlist', (req, res) => {
   }
 });
 
+app.get('/api/landing/waitlist', (req, res) => {
+  try {
+    const entries = waitlistDb.getAll();
+    const count = waitlistDb.count();
+    
+    res.json({ 
+      success: true, 
+      entries,
+      count
+    });
+  } catch (error) {
+    console.error('[Waitlist] Error fetching waitlist:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to fetch waitlist. Please try again.' 
+    });
+  }
+});
+
 // Root endpoint
 app.get('/', (req, res) => {
   res.json({ 
