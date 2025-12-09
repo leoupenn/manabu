@@ -139,11 +139,11 @@ export default function LandingPage() {
           
           <div className="prose prose-lg max-w-none text-gray-700 space-y-4">
             <p>
-              We are building an AI superteacher that actually teaches like a real tutor/teacher—listening to students while being able to stop, listen, and adapt its explanation to the student's questions even while in the middle of drawing figures during a solution explanation.
+              We are building an AI superteacher that actually teaches like a real tutor/teacher—listening to students while being able to stop, listen, and adapt its explanation to the student&apos;s questions even while in the middle of drawing figures during a solution explanation.
             </p>
             
             <p>
-              The explanation will be voiced over by a natural AI voice such as ElevenLabs, able to pause and react naturally to students' questions. Ultimately, we want solutions to be drawn out in a style similar to Khan Academy with the ability for students to say "wait, I don't get it" pausing the explanation, then the student can circle what they don't understand and the AI can adjust to better suit the student's needs.
+              The explanation will be voiced over by a natural AI voice such as ElevenLabs, able to pause and react naturally to students&apos; questions. Ultimately, we want solutions to be drawn out in a style similar to Khan Academy with the ability for students to say &quot;wait, I don&apos;t get it&quot; pausing the explanation, then the student can circle what they don&apos;t understand and the AI can adjust to better suit the student&apos;s needs.
             </p>
             
             <p>
@@ -164,8 +164,8 @@ export default function LandingPage() {
               <svg className="w-12 h-12 text-green-600 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <h3 className="text-lg font-semibold text-green-900 mb-2">You're on the list!</h3>
-              <p className="text-green-700">We'll notify you when AI Supertutor is ready.</p>
+              <h3 className="text-lg font-semibold text-green-900 mb-2">You&apos;re on the list!</h3>
+              <p className="text-green-700">We&apos;ll notify you when AI Supertutor is ready.</p>
             </div>
           ) : (
             <form onSubmit={handleWaitlistSubmit} className="space-y-4">

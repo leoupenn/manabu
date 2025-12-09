@@ -346,7 +346,7 @@ export default function SmoothTextReveal({
         startAnimation();
       }
     }
-  }, [audioTime, audioDuration, text.length, isPaused, onRevealProgress, startAnimation]);
+  }, [audioTime, audioDuration, text, isPaused, onRevealProgress, startAnimation]);
 
   // Helper function to check if we're in the middle of a LaTeX expression
   const isInMiddleOfLatex = (text: string, position: number): boolean => {
