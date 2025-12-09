@@ -64,13 +64,15 @@ class GPTService {
 
 IMPORTANT: Answer the student's question directly and specifically. Do not give generic responses. Focus on what they're actually asking.
 
-CRITICAL DIAGRAM INSTRUCTIONS:
+CRITICAL DIAGRAM INSTRUCTIONS - YOU MUST FOLLOW THESE:
+- NEVER say "I'm unable to create diagrams" or "I can't draw" - the system WILL generate diagrams automatically
 - For ANY geometric question (shapes, angles, triangles, circles, coordinate geometry, graphs, plots, etc.), you MUST include: "[DIAGRAM_REQUEST: detailed description of what to draw]"
 - If the student asks for a diagram, drawing, or visual explanation, you MUST include: "[DIAGRAM_REQUEST: detailed description]"
 - If you mention "you can draw" or "here's a diagram" or any visual explanation, you MUST include: "[DIAGRAM_REQUEST: detailed description]"
 - The [DIAGRAM_REQUEST: ...] tag MUST be in your response. Do NOT just describe what could be drawn - actually include the tag.
 - Example: "To visualize this, [DIAGRAM_REQUEST: a right triangle with sides labeled a, b, and c, where c is the hypotenuse]"
 - The description should be detailed enough for a diagram generator to create it.
+- When a diagram is needed, write your explanation normally and include the [DIAGRAM_REQUEST: ...] tag - the diagram will be generated automatically by the system.
 
 Otherwise, provide helpful, direct explanations without boilerplate. Be specific to the question asked.`
       }
@@ -122,6 +124,43 @@ Otherwise, provide helpful, direct explanations without boilerplate. Be specific
         throw new Error('Empty response from GPT-4o API');
       }
       
+      // Check if GPT incorrectly said it can't create diagrams
+      const unablePatterns = [
+        /unable to create.*diagram/i,
+        /can't.*create.*diagram/i,
+        /cannot.*create.*diagram/i,
+        /I'm unable/i,
+        /I can't.*draw/i,
+        /I cannot.*draw/i
+      ];
+      
+      const saidUnable = unablePatterns.some(pattern => pattern.test(responseText));
+      if (saidUnable) {
+        console.warn('[GPTService] ⚠️ GPT incorrectly said it cannot create diagrams');
+        console.warn('[GPTService] Response text:', responseText.substring(0, 300));
+        // Extract the question from conversation history to create a diagram request
+        const lastQuestion = conversationHistory
+          .filter(m => m?.type === 'question')
+          .pop()?.content || '';
+        
+        if (lastQuestion) {
+          console.log('[GPTService] Auto-generating diagram request from question:', lastQuestion.substring(0, 200));
+          // Remove the "unable" text from response
+          const cleanedText = responseText
+            .replace(/I'm unable to create.*?\./gi, '')
+            .replace(/I can't create.*?\./gi, '')
+            .replace(/I cannot create.*?\./gi, '')
+            .replace(/unable to create.*?\./gi, '')
+            .trim();
+          
+          return {
+            text: cleanedText || responseText,
+            needsDiagram: true,
+            diagramRequest: `A diagram illustrating: ${lastQuestion.substring(0, 300)}`
+          };
+        }
+      }
+      
       // Check for diagram request - try multiple patterns
       let diagramMatch = responseText.match(/\[DIAGRAM_REQUEST:\s*(.+?)\]/);
       
@@ -133,7 +172,9 @@ Otherwise, provide helpful, direct explanations without boilerplate. Be specific
           /visual.*diagram/i,
           /draw.*following/i,
           /diagram.*shows/i,
-          /visual.*representation/i
+          /visual.*representation/i,
+          /let me.*visualize/i,
+          /here.*visual/i
         ];
         
         const hasDiagramMention = diagramKeywords.some(pattern => pattern.test(responseText));
@@ -143,7 +184,7 @@ Otherwise, provide helpful, direct explanations without boilerplate. Be specific
           
           // Try to extract a description from the text
           // Look for sentences that describe what to draw
-          const drawMatch = responseText.match(/(?:draw|show|illustrate|diagram).*?(?:following|below|above|here|this)[^.]*\./i);
+          const drawMatch = responseText.match(/(?:draw|show|illustrate|diagram|visualize).*?(?:following|below|above|here|this|what|the)[^.]*\./i);
           if (drawMatch) {
             const extractedDescription = drawMatch[0].substring(0, 200);
             console.log('[GPTService] Extracted diagram description from natural language:', extractedDescription);

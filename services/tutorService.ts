@@ -86,7 +86,9 @@ class TutorService {
         questionLower.includes('perimeter') || questionLower.includes('area') || questionLower.includes('volume') ||
         questionLower.includes('radius') || questionLower.includes('diameter') || questionLower.includes('circumference') ||
         questionLower.includes('parallel') || questionLower.includes('perpendicular') || questionLower.includes('intersect') ||
-        questionLower.includes('hypotenuse') || questionLower.includes('pythagorean') || questionLower.includes('theorem');
+        questionLower.includes('hypotenuse') || questionLower.includes('pythagorean') || questionLower.includes('theorem') ||
+        questionLower.includes('claude diagram') || questionLower.includes('create diagram') || questionLower.includes('generate diagram') ||
+        questionLower.includes('show diagram') || questionLower.includes('make diagram');
 
       console.log('[TutorService] Question analysis:', {
         question: question.substring(0, 100),
@@ -333,7 +335,7 @@ Step 4: Execute the solution and verify the result.`;
     return undefined;
   }
 
-  async analyzeImage(imageUrl: string): Promise<ImageAnalysis> {
+  async analyzeImage(imageUrl: string, generateDiagram?: boolean): Promise<ImageAnalysis> {
     try {
       // Use GPT-4o Vision to analyze the image
       const gptResponse = await gptService.analyzeImageWithVision(imageUrl);
@@ -342,24 +344,35 @@ Step 4: Execute the solution and verify the result.`;
         throw new Error('Invalid response from GPT-4o Vision API');
       }
       
-      // If this is a geometric problem, automatically generate a diagram
+      // Generate diagram if explicitly requested OR if auto-detected as geometric
       let roughJSData;
-      if (gptResponse.isGeometric && gptResponse.diagramDescription) {
+      const shouldGenerateDiagram = generateDiagram === true || (gptResponse.isGeometric && gptResponse.diagramDescription);
+      
+      if (shouldGenerateDiagram) {
         try {
-          console.log('[TutorService] Geometric problem detected, generating diagram');
-          console.log('[TutorService] Diagram description:', gptResponse.diagramDescription.substring(0, 200));
+          if (generateDiagram === true) {
+            console.log('[TutorService] Diagram generation explicitly requested by user');
+          } else {
+            console.log('[TutorService] Geometric problem auto-detected, generating diagram');
+          }
+          
+          // Use GPT's diagram description if available, otherwise create one from the solution
+          const diagramDescription = gptResponse.diagramDescription || 
+            `A diagram illustrating: ${gptResponse.solution.substring(0, 300)}`;
+          
+          console.log('[TutorService] Diagram description:', diagramDescription.substring(0, 200));
           roughJSData = await claudeService.generateDiagram(
-            gptResponse.diagramDescription,
+            diagramDescription,
             gptResponse.solution
           );
           console.log('[TutorService] Diagram generated successfully, shapes count:', roughJSData?.shapes?.length || 0);
         } catch (diagramError) {
-          console.error('[TutorService] Failed to generate diagram for geometric problem:', diagramError);
+          console.error('[TutorService] Failed to generate diagram:', diagramError);
           console.error('[TutorService] Error details:', diagramError instanceof Error ? diagramError.message : String(diagramError));
           // Continue without diagram - don't fail the entire analysis
         }
       } else {
-        console.log('[TutorService] Not generating diagram - isGeometric:', gptResponse.isGeometric, 'hasDescription:', !!gptResponse.diagramDescription);
+        console.log('[TutorService] Not generating diagram - user requested:', generateDiagram, 'auto-detected:', gptResponse.isGeometric, 'hasDescription:', !!gptResponse.diagramDescription);
       }
       
       return {
