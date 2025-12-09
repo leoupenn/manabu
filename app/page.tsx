@@ -49,7 +49,7 @@ export default function LandingPage() {
   };
 
   return (
-    <main className="min-h-screen bg-white">
+    <main className="min-h-screen bg-white" style={{ marginTop: 0, paddingTop: 0 }}>
       {/* Hero Section */}
       <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-emerald-50/30 to-teal-50/40">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(107,142,127,0.05),transparent)]"></div>
