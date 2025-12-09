@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { getApiBaseUrl } from '@/lib/auth';
 
 export default function LandingPage() {
   const router = useRouter();
@@ -27,7 +28,8 @@ export default function LandingPage() {
     setPasswordError('');
 
     try {
-      const response = await fetch('/api/landing/check-password', {
+      const apiUrl = getApiBaseUrl();
+      const response = await fetch(`${apiUrl}/api/landing/check-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
@@ -44,6 +46,7 @@ export default function LandingPage() {
         setPasswordError(data.error || 'Incorrect password');
       }
     } catch (error) {
+      console.error('[Landing] Password check error:', error);
       setPasswordError('Failed to verify password. Please try again.');
     }
   };
@@ -60,7 +63,8 @@ export default function LandingPage() {
     }
 
     try {
-      const response = await fetch('/api/landing/waitlist', {
+      const apiUrl = getApiBaseUrl();
+      const response = await fetch(`${apiUrl}/api/landing/waitlist`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -149,6 +153,77 @@ export default function LandingPage() {
             <p>
               The student should be able to upload a picture of the problem they need help with from taking a picture using their smartphone linked by a QR code. They can also use this method to upload incomplete solution attempts and work to help the AI superteacher understand where they are stuck.
             </p>
+          </div>
+        </div>
+
+        {/* Features Section */}
+        <div className="bg-white rounded-2xl shadow-soft-lg p-8 mb-8 animate-slide-up">
+          <h2 className="text-2xl font-semibold text-gray-900 mb-6">Key Features</h2>
+          
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="space-y-4">
+              <div className="flex items-start space-x-3">
+                <svg className="w-6 h-6 text-blue-600 mt-1 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                </svg>
+                <div>
+                  <h3 className="font-semibold text-gray-900 mb-1">Real-time Voice Interaction</h3>
+                  <p className="text-gray-600 text-sm">Continuous listening with interruption support - ask questions anytime, even mid-explanation</p>
+                </div>
+              </div>
+              
+              <div className="flex items-start space-x-3">
+                <svg className="w-6 h-6 text-blue-600 mt-1 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                </svg>
+                <div>
+                  <h3 className="font-semibold text-gray-900 mb-1">Hand-drawn Animations</h3>
+                  <p className="text-gray-600 text-sm">Khan Academy-style drawings that appear in sync with audio explanations</p>
+                </div>
+              </div>
+              
+              <div className="flex items-start space-x-3">
+                <svg className="w-6 h-6 text-blue-600 mt-1 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                </svg>
+                <div>
+                  <h3 className="font-semibold text-gray-900 mb-1">Adaptive Teaching</h3>
+                  <p className="text-gray-600 text-sm">AI adapts explanations based on your questions and highlighted confusion areas</p>
+                </div>
+              </div>
+            </div>
+            
+            <div className="space-y-4">
+              <div className="flex items-start space-x-3">
+                <svg className="w-6 h-6 text-blue-600 mt-1 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <div>
+                  <h3 className="font-semibold text-gray-900 mb-1">QR Code Upload</h3>
+                  <p className="text-gray-600 text-sm">Upload problems from your smartphone using QR codes - quick and easy</p>
+                </div>
+              </div>
+              
+              <div className="flex items-start space-x-3">
+                <svg className="w-6 h-6 text-blue-600 mt-1 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <div>
+                  <h3 className="font-semibold text-gray-900 mb-1">LaTeX & Math Rendering</h3>
+                  <p className="text-gray-600 text-sm">Beautiful mathematical diagrams and equations rendered with precision</p>
+                </div>
+              </div>
+              
+              <div className="flex items-start space-x-3">
+                <svg className="w-6 h-6 text-blue-600 mt-1 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <div>
+                  <h3 className="font-semibold text-gray-900 mb-1">History & Practice</h3>
+                  <p className="text-gray-600 text-sm">Save sessions, review past problems, and generate practice problems</p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 

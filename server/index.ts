@@ -1210,9 +1210,17 @@ app.post('/api/landing/check-password', (req, res) => {
   const { password } = req.body;
   const correctPassword = process.env.LANDING_PASSWORD || 'default-password-change-me';
   
+  // Log for debugging (don't log actual password values in production)
+  console.log('[Landing Password] Check requested');
+  console.log('[Landing Password] LANDING_PASSWORD env var is set:', !!process.env.LANDING_PASSWORD);
+  console.log('[Landing Password] Password lengths match:', password?.length === correctPassword.length);
+  console.log('[Landing Password] Password match:', password === correctPassword);
+  
   if (password === correctPassword) {
+    console.log('[Landing Password] Authentication successful');
     res.json({ success: true });
   } else {
+    console.log('[Landing Password] Authentication failed');
     res.status(401).json({ success: false, error: 'Incorrect password' });
   }
 });
