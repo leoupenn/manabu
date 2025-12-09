@@ -48,9 +48,9 @@ class PracticeProblemGenerator {
       throw new Error('Solution text is required');
     }
 
-    console.log('[PracticeProblemGenerator] Generating', count, 'similar problems');
-    console.log('[PracticeProblemGenerator] Original problem:', originalProblem.substring(0, 200));
-    console.log('[PracticeProblemGenerator] Domain:', domain || 'not specified');
+      console.log('[PracticeProblemGenerator] Generating', count, 'similar problems');
+      console.log('[PracticeProblemGenerator] Original problem:', originalProblem.substring(0, 200));
+      console.log('[PracticeProblemGenerator] Domain:', domain || 'not specified');
 
     try {
       // Build prompt for GPT to generate similar problems
@@ -196,17 +196,26 @@ Return ONLY the JSON object, no markdown, no code blocks, no explanations.`;
       };
 
       for (const p of validProblems) {
-        if (isGeometric(p.problem)) {
+        const geometric = isGeometric(p.problem);
+        console.log('[PracticeProblemGenerator] Problem analysis:', {
+          topic: p.topic,
+          difficulty: p.difficulty,
+          isGeometric: geometric,
+          hasDiagram: !!p.roughJSData
+        });
+
+        if (geometric) {
           try {
             console.log('[PracticeProblemGenerator] Geometric problem detected, generating diagram with Claude');
             const diagram = await claudeService.generateDiagram(
-              `A clear diagram to accompany this problem: ${p.problem}`,
+              `A clear, minimal diagram to accompany this problem. Use coordinates or simple shapes. Problem: ${p.problem}`,
               p.problem
             );
             p.roughJSData = diagram;
             console.log('[PracticeProblemGenerator] Diagram generated with', diagram.shapes?.length || 0, 'shapes');
           } catch (error) {
             console.error('[PracticeProblemGenerator] Failed to generate diagram for practice problem:', error);
+            console.error('[PracticeProblemGenerator] Claude diagram error stack:', error instanceof Error ? error.stack : 'n/a');
             // Continue without diagram
           }
         }

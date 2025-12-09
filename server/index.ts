@@ -847,6 +847,13 @@ app.post('/api/history/session/:sessionId/generate-practice-problems', async (re
         problemCount
       );
 
+      console.log('[Practice Problems API] Generated problems:', problems.map(p => ({
+        hasDiagram: !!p.roughJSData,
+        shapes: p.roughJSData?.shapes?.length || 0,
+        topic: p.topic,
+        difficulty: p.difficulty
+      })));
+
       res.json({ 
         success: true, 
         problems 
