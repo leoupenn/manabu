@@ -72,7 +72,8 @@ function getBackendUrl(): string {
 export async function processImageUpload(
   sessionId: string,
   imageData: { url: string; filename: string },
-  targetSocket?: any
+  targetSocket?: any,
+  generateDiagram?: boolean
 ): Promise<void> {
   console.log('[processImageUpload] ===== STARTING IMAGE PROCESSING =====');
   console.log('[processImageUpload] Session ID:', sessionId);
@@ -162,8 +163,9 @@ export async function processImageUpload(
     console.log('[processImageUpload] Full image URL for history:', fullImageUrl);
     
     console.log('[processImageUpload] Analyzing image at URL:', imageUrl);
+    console.log('[processImageUpload] Generate diagram flag:', generateDiagram);
     
-    const response = await tutorService.analyzeImage(imageUrl);
+    const response = await tutorService.analyzeImage(imageUrl, generateDiagram);
     console.log('[processImageUpload] Image analysis complete, problem length:', response.problem?.length, 'solution length:', response.solution?.length);
     console.log('[processImageUpload] Diagram data (roughJSData):', response.roughJSData ? {
       hasData: true,
@@ -271,7 +273,8 @@ export async function processImageUpload(
       isComplete: true,
       drawingCues: drawingCues,
       audioDuration: audioDuration,
-      roughJSData: response.roughJSData, // Include diagram if generated
+      roughJSData: response.roughJSData, // Include diagram if generated (Claude)
+      diagramImageUrl: response.diagramImageUrl, // Include DALL-E image if generated
       problem: response.problem, // Include problem text for history
       imageUrl: fullImageUrl // Include full image URL for history display
     };
@@ -680,7 +683,8 @@ export function setupWebSocket(io: SocketIOServer) {
             content: response.text,
             latex: response.latex,
             timestamp: Date.now(),
-            roughJSData: response.roughJSData
+            roughJSData: response.roughJSData,
+            diagramImageUrl: response.diagramImageUrl
           };
           session.conversationHistory.push(explanation);
           session.currentExplanation = response.text;
@@ -704,7 +708,8 @@ export function setupWebSocket(io: SocketIOServer) {
               latex: response.latex,
               step: i + 1,
               isComplete: i === steps.length - 1,
-              roughJSData: i === steps.length - 1 ? response.roughJSData : undefined
+              roughJSData: i === steps.length - 1 ? response.roughJSData : undefined,
+              diagramImageUrl: i === steps.length - 1 ? response.diagramImageUrl : undefined
             });
             
             // Generate and stream audio for this step (only if audio is enabled)
@@ -814,10 +819,11 @@ export function setupWebSocket(io: SocketIOServer) {
           content: response.text,
           latex: response.latex,
           timestamp: Date.now(),
-          roughJSData: response.roughJSData
+          roughJSData: response.roughJSData,
+          diagramImageUrl: response.diagramImageUrl
         };
-        session.conversationHistory.push(explanation);
-        session.currentExplanation = response.text;
+          session.conversationHistory.push(explanation);
+          session.currentExplanation = response.text;
 
         // Split into steps for whiteboard effect
         // Primary strategy: Split by explicit step markers
@@ -900,7 +906,8 @@ export function setupWebSocket(io: SocketIOServer) {
           isComplete: true,
           drawingCues: drawingCues,
           audioDuration: audioDuration,
-          roughJSData: response.roughJSData
+          roughJSData: response.roughJSData,
+          diagramImageUrl: response.diagramImageUrl
         });
         
         // Stream audio with proper timing (only if we have audio and audio is enabled)
@@ -1031,7 +1038,8 @@ export function setupWebSocket(io: SocketIOServer) {
           text: clarification.text,
           latex: clarification.latex,
           step: clarification.step,
-          roughJSData: clarification.roughJSData
+          roughJSData: clarification.roughJSData,
+          diagramImageUrl: clarification.diagramImageUrl
         });
 
         const audioEnabled = (session as any).audioEnabled !== false; // Default to true if not set

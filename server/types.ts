@@ -7,6 +7,7 @@ export interface TutorMessage {
   step?: number;
   timestamp: number;
   roughJSData?: RoughJSOutput;
+  diagramImageUrl?: string;  // For DALL-E generated images
 }
 
 export interface AudioChunk {

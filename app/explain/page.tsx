@@ -20,6 +20,7 @@ interface NotebookPage {
   latex?: string | string[];
   step?: number;
   roughJSData?: RoughJSOutput;
+  diagramImageUrl?: string;  // For DALL-E generated images
   drawingCues?: DrawingCue[];
   question?: string; // The question that led to this page
   timestamp: number;
@@ -325,6 +326,7 @@ export default function ExplainPage() {
         isComplete?: boolean; 
         drawingCues?: DrawingCue[];
         roughJSData?: RoughJSOutput;
+        diagramImageUrl?: string;  // For DALL-E generated images
         audioDuration?: number;
         problem?: string; // For image uploads, this contains the problem text
         imageUrl?: string; // For image uploads, this contains the image URL
@@ -334,6 +336,7 @@ export default function ExplainPage() {
         textLength: explanationData.text?.length,
         hasLatex: !!explanationData.latex,
         hasRoughJS: !!explanationData.roughJSData,
+        hasDiagramImage: !!explanationData.diagramImageUrl,
         step: explanationData.step,
         hasImageUrl: !!explanationData.imageUrl,
         imageUrl: explanationData.imageUrl,
@@ -406,6 +409,7 @@ export default function ExplainPage() {
         latex: explanationData.latex,
         step: explanationData.step,
         roughJSData: explanationData.roughJSData,
+        diagramImageUrl: explanationData.diagramImageUrl,
         drawingCues: explanationData.drawingCues,
         question: question || undefined,
         timestamp: Date.now(),
@@ -1309,7 +1313,7 @@ export default function ExplainPage() {
                             Diagram ({currentPage.roughJSData.shapes.length} shapes)
                           </h3>
                           <span className="text-xs text-blue-600 bg-blue-100 px-2 py-1 rounded">
-                            ✓ Validated
+                            ✓ Claude Generated
                           </span>
                         </div>
                         <RoughJSRenderer data={currentPage.roughJSData} />
@@ -1338,6 +1342,30 @@ export default function ExplainPage() {
                         </details>
                       </div>
                     )
+                  ) : currentPage.diagramImageUrl ? (
+                    <div className="mb-6 p-4 bg-purple-50 border-2 border-purple-200 rounded-lg">
+                      <div className="flex items-center justify-between mb-3">
+                        <h3 className="text-lg font-semibold text-purple-900 flex items-center gap-2">
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          Diagram
+                        </h3>
+                        <span className="text-xs text-purple-600 bg-purple-100 px-2 py-1 rounded">
+                          ✓ DALL-E Generated
+                        </span>
+                      </div>
+                      <img 
+                        src={currentPage.diagramImageUrl} 
+                        alt="Generated diagram" 
+                        className="w-full h-auto rounded-lg border border-purple-200"
+                        onError={(e) => {
+                          console.error('[Explain Page] Failed to load DALL-E image:', currentPage.diagramImageUrl);
+                          const target = e.target as HTMLImageElement;
+                          target.style.display = 'none';
+                        }}
+                      />
+                    </div>
                   ) : null}
                   
                   {/* Explanation text comes after diagram */}

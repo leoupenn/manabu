@@ -1,11 +1,13 @@
 import { gptService, GPTResponse } from './gptService';
 import { claudeService, RoughJSOutput } from './claudeService';
+import { dalleService } from './dalleService';
 
 export interface TutorResponse {
   text: string;
   latex?: string | string[];
   step?: number;
   roughJSData?: RoughJSOutput;
+  diagramImageUrl?: string;  // For DALL-E generated images
   needsDiagram?: boolean;
 }
 
@@ -14,6 +16,7 @@ export interface ImageAnalysis {
   solution: string;
   latex?: string | string[];
   roughJSData?: RoughJSOutput;
+  diagramImageUrl?: string;  // For DALL-E generated images
 }
 
 class TutorService {
@@ -59,11 +62,41 @@ class TutorService {
     const question = lastMessage.content;
     console.log('[TutorService] ✅ Processing question:', question.substring(0, 200));
 
+    // Check if this is a geometric question FIRST - if so, we'll explicitly ask GPT for a diagram
+    const questionLower = question.toLowerCase();
+    const isGeometricQuestion = 
+      questionLower.includes('triangle') || questionLower.includes('circle') || questionLower.includes('angle') ||
+      questionLower.includes('shape') || questionLower.includes('geometry') || questionLower.includes('coordinate') ||
+      questionLower.includes('graph') || questionLower.includes('plot') || questionLower.includes('diagram') ||
+      questionLower.includes('draw') || questionLower.includes('visual') || questionLower.includes('figure') ||
+      questionLower.includes('rectangle') || questionLower.includes('square') || questionLower.includes('polygon') ||
+      questionLower.includes('perimeter') || questionLower.includes('area') || questionLower.includes('volume') ||
+      questionLower.includes('radius') || questionLower.includes('diameter') || questionLower.includes('circumference') ||
+      questionLower.includes('parallel') || questionLower.includes('perpendicular') || questionLower.includes('intersect') ||
+      questionLower.includes('hypotenuse') || questionLower.includes('pythagorean') || questionLower.includes('theorem') ||
+      questionLower.includes('claude diagram') || questionLower.includes('create diagram') || questionLower.includes('generate diagram') ||
+      questionLower.includes('show diagram') || questionLower.includes('make diagram');
+    
+    // If it's a geometric question, enhance the conversation history to explicitly request a diagram
+    let enhancedHistory = conversationHistory;
+    if (isGeometricQuestion) {
+      console.log('[TutorService] Geometric question detected - enhancing prompt to request diagram');
+      // Add a system-like instruction to the last question to ensure diagram is included
+      const lastQuestionIndex = enhancedHistory.length - 1;
+      if (lastQuestionIndex >= 0 && enhancedHistory[lastQuestionIndex]?.type === 'question') {
+        enhancedHistory = [...enhancedHistory];
+        enhancedHistory[lastQuestionIndex] = {
+          ...enhancedHistory[lastQuestionIndex],
+          content: `${enhancedHistory[lastQuestionIndex].content}\n\nIMPORTANT: This question requires a visual diagram. Please include [DIAGRAM_REQUEST: detailed description] in your response.`
+        };
+      }
+    }
+
     // Use GPT-4o for conversational layer (handles greetings, simple questions, etc.)
     try {
       console.log('[TutorService] Calling GPT service...');
       const gptResponse = await gptService.getConversationalResponse(
-        conversationHistory,
+        enhancedHistory,
         currentExplanation
       );
       console.log('[TutorService] ✅ GPT response received');
@@ -74,21 +107,7 @@ class TutorService {
         return this.generateExplanation(conversationHistory, currentExplanation);
       }
 
-      // Check if this is a geometric question and automatically request a diagram
-      // Even if GPT didn't detect it, we should check for geometric keywords
-      const questionLower = question.toLowerCase();
-      const isGeometricQuestion = 
-        questionLower.includes('triangle') || questionLower.includes('circle') || questionLower.includes('angle') ||
-        questionLower.includes('shape') || questionLower.includes('geometry') || questionLower.includes('coordinate') ||
-        questionLower.includes('graph') || questionLower.includes('plot') || questionLower.includes('diagram') ||
-        questionLower.includes('draw') || questionLower.includes('visual') || questionLower.includes('figure') ||
-        questionLower.includes('rectangle') || questionLower.includes('square') || questionLower.includes('polygon') ||
-        questionLower.includes('perimeter') || questionLower.includes('area') || questionLower.includes('volume') ||
-        questionLower.includes('radius') || questionLower.includes('diameter') || questionLower.includes('circumference') ||
-        questionLower.includes('parallel') || questionLower.includes('perpendicular') || questionLower.includes('intersect') ||
-        questionLower.includes('hypotenuse') || questionLower.includes('pythagorean') || questionLower.includes('theorem') ||
-        questionLower.includes('claude diagram') || questionLower.includes('create diagram') || questionLower.includes('generate diagram') ||
-        questionLower.includes('show diagram') || questionLower.includes('make diagram');
+      // isGeometricQuestion already determined above
 
       console.log('[TutorService] Question analysis:', {
         question: question.substring(0, 100),
@@ -98,73 +117,121 @@ class TutorService {
         willGenerateDiagram: (gptResponse.needsDiagram && gptResponse.diagramRequest) || isGeometricQuestion
       });
 
-      // If GPT detected a diagram request OR this is a geometric question, use Claude to generate it
-      const shouldGenerateDiagram = (gptResponse.needsDiagram && gptResponse.diagramRequest) || isGeometricQuestion;
+      // ALWAYS try to generate diagram if:
+      // 1. GPT detected it, OR
+      // 2. It's a geometric question, OR  
+      // 3. User explicitly asked for a diagram
+      const explicitDiagramRequest = questionLower.includes('diagram') || questionLower.includes('draw') || 
+                                     questionLower.includes('visual') || questionLower.includes('show me');
+      const shouldGenerateDiagram = (gptResponse.needsDiagram && gptResponse.diagramRequest) || 
+                                   isGeometricQuestion || 
+                                   explicitDiagramRequest;
       
       if (shouldGenerateDiagram) {
         console.log('[TutorService] ===== DIAGRAM GENERATION TRIGGERED =====');
         console.log('[TutorService] Reason:', {
           gptDetected: gptResponse.needsDiagram && !!gptResponse.diagramRequest,
-          geometricDetected: isGeometricQuestion
+          geometricDetected: isGeometricQuestion,
+          explicitRequest: explicitDiagramRequest
         });
+        
+        // Generate diagram description - be more detailed
+        let diagramDescription: string;
+        if (gptResponse.diagramRequest && gptResponse.diagramRequest.trim()) {
+          diagramDescription = gptResponse.diagramRequest;
+        } else {
+          // Create a detailed description from the question and explanation
+          const contextText = currentExplanation ? 
+            `Context: ${currentExplanation.substring(0, 500)}. ` : '';
+          diagramDescription = `${contextText}Create a detailed diagram showing: ${question.substring(0, 400)}`;
+        }
+        
+        console.log('[TutorService] ===== GENERATING DIAGRAM =====');
+        console.log('[TutorService] Diagram description:', diagramDescription);
+        console.log('[TutorService] Description length:', diagramDescription.length);
+        
+        // Try Claude first (Option A), then DALL-E as fallback (Option C)
+        let roughJSData: RoughJSOutput | null = null;
+        let diagramImageUrl: string | undefined = undefined;
+        
         try {
-          // Use GPT's diagram request if available, otherwise create one from the question
-          const diagramDescription = gptResponse.diagramRequest || 
-            `A diagram illustrating: ${question.substring(0, 300)}`;
-          
-          console.log('[TutorService] ===== GENERATING DIAGRAM =====');
-          console.log('[TutorService] Diagram description:', diagramDescription);
-          console.log('[TutorService] Context:', currentExplanation ? currentExplanation.substring(0, 200) : 'none');
-          
-          const roughJSData = await claudeService.generateDiagram(
+          console.log('[TutorService] ===== TRYING CLAUDE (Option A) =====');
+          roughJSData = await claudeService.generateDiagram(
             diagramDescription,
             currentExplanation || question
           );
-
-          console.log('[TutorService] ===== DIAGRAM GENERATED SUCCESSFULLY =====');
-          console.log('[TutorService] Diagram shapes count:', roughJSData?.shapes?.length || 0);
-
-          return {
-            text: gptResponse.text,
-            step: this.countSteps(gptResponse.text),
-            roughJSData,
-            needsDiagram: true
-          };
+          
+          if (roughJSData && roughJSData.shapes && roughJSData.shapes.length > 0) {
+            console.log('[TutorService] ✅ Claude diagram generated successfully');
+            console.log('[TutorService] Diagram shapes count:', roughJSData.shapes.length);
+          } else {
+            throw new Error('Claude returned empty or invalid diagram');
+          }
         } catch (claudeError) {
           console.error('[TutorService] ===== CLAUDE DIAGRAM GENERATION FAILED =====');
           console.error('[TutorService] Error type:', claudeError?.constructor?.name);
           console.error('[TutorService] Error message:', claudeError instanceof Error ? claudeError.message : String(claudeError));
-          console.error('[TutorService] Error stack:', claudeError instanceof Error ? claudeError.stack : 'N/A');
           
           // Check if it's an API key issue
           const errorMsg = (claudeError instanceof Error ? claudeError.message : String(claudeError)).toLowerCase();
           if (errorMsg.includes('api key') || errorMsg.includes('not initialized') || errorMsg.includes('anthropic')) {
             console.error('[TutorService] ❌ ANTHROPIC_API_KEY may not be set or invalid!');
             console.error('[TutorService] Get your API key at: https://console.anthropic.com/');
+            console.error('[TutorService] ⚠️ Falling back to DALL-E (Option C)...');
           } else if (errorMsg.includes('rate limit') || errorMsg.includes('429')) {
-            console.error('[TutorService] ❌ Claude rate limit exceeded. Please wait before trying again.');
+            console.error('[TutorService] ❌ Claude rate limit exceeded. Falling back to DALL-E...');
           } else if (errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('connection')) {
-            console.error('[TutorService] ❌ Network error calling Claude. Check your internet connection.');
+            console.error('[TutorService] ❌ Network error calling Claude. Falling back to DALL-E...');
           } else if (errorMsg.includes('quota') || errorMsg.includes('billing')) {
-            console.error('[TutorService] ❌ Claude quota or billing issue. Check your Anthropic account.');
+            console.error('[TutorService] ❌ Claude quota or billing issue. Falling back to DALL-E...');
           } else if (errorMsg.includes('parse') || errorMsg.includes('json')) {
-            console.error('[TutorService] ❌ Claude returned invalid JSON. This is a Claude API issue.');
+            console.error('[TutorService] ❌ Claude returned invalid JSON. Falling back to DALL-E...');
           }
           
-          // IMPORTANT: Return GPT response WITHOUT diagram if Claude fails
-          // Don't throw the error - just return the GPT text response
-          console.warn('[TutorService] ⚠️ Returning GPT response without diagram due to Claude failure');
-          
-          // Ensure we have valid GPT text to return
-          if (!gptResponse.text || !gptResponse.text.trim()) {
-            console.error('[TutorService] ❌ GPT response text is empty after Claude failure!');
-            console.error('[TutorService] This should not happen - GPT should have returned text');
-            // Fallback to generateExplanation if GPT text is somehow empty
-            return this.generateExplanation(conversationHistory, currentExplanation);
+          // Try DALL-E as fallback (Option C)
+          try {
+            console.log('[TutorService] ===== TRYING DALL-E (Option C - Fallback) =====');
+            const dalleResponse = await dalleService.generateDiagramImage(diagramDescription);
+            
+            if (dalleResponse.success && dalleResponse.imageUrl) {
+              console.log('[TutorService] ✅ DALL-E diagram generated successfully');
+              console.log('[TutorService] Image URL:', dalleResponse.imageUrl);
+              diagramImageUrl = dalleResponse.imageUrl;
+            } else {
+              console.error('[TutorService] ❌ DALL-E also failed:', dalleResponse.error);
+            }
+          } catch (dalleError) {
+            console.error('[TutorService] ❌ DALL-E generation also failed:', dalleError);
+            // Both failed - continue without diagram
           }
+        }
+        
+        // Return response with diagram (either RoughJS from Claude or image from DALL-E)
+        if (roughJSData && roughJSData.shapes && roughJSData.shapes.length > 0) {
+          console.log('[TutorService] ===== DIAGRAM GENERATED SUCCESSFULLY (Claude) =====');
+          console.log('[TutorService] Diagram shapes count:', roughJSData.shapes.length);
           
-          console.log('[TutorService] GPT response text (returning without diagram):', gptResponse.text.substring(0, 200));
+          return {
+            text: gptResponse.text,
+            step: this.countSteps(gptResponse.text),
+            roughJSData,
+            needsDiagram: true
+          };
+        } else if (diagramImageUrl) {
+          console.log('[TutorService] ===== DIAGRAM GENERATED SUCCESSFULLY (DALL-E) =====');
+          console.log('[TutorService] Image URL:', diagramImageUrl);
           
+          return {
+            text: gptResponse.text,
+            step: this.countSteps(gptResponse.text),
+            diagramImageUrl,
+            needsDiagram: true
+          };
+        } else {
+          console.warn('[TutorService] ⚠️ Both Claude and DALL-E diagram generation failed');
+          console.warn('[TutorService] Returning response without diagram');
+          
+          // Still return the GPT response, but note that diagram failed
           return {
             text: gptResponse.text,
             step: this.countSteps(gptResponse.text),

@@ -71,8 +71,14 @@ CRITICAL DIAGRAM INSTRUCTIONS - YOU MUST FOLLOW THESE:
 - If you mention "you can draw" or "here's a diagram" or any visual explanation, you MUST include: "[DIAGRAM_REQUEST: detailed description]"
 - The [DIAGRAM_REQUEST: ...] tag MUST be in your response. Do NOT just describe what could be drawn - actually include the tag.
 - Example: "To visualize this, [DIAGRAM_REQUEST: a right triangle with sides labeled a, b, and c, where c is the hypotenuse]"
-- The description should be detailed enough for a diagram generator to create it.
+- The description should be detailed enough for a diagram generator to create it. Include:
+  * What shapes to draw (triangles, circles, lines, etc.)
+  * Where to place them (coordinates, relative positions)
+  * Labels and annotations
+  * Measurements or dimensions if mentioned
+  * Colors or styling if relevant
 - When a diagram is needed, write your explanation normally and include the [DIAGRAM_REQUEST: ...] tag - the diagram will be generated automatically by the system.
+- Be PROACTIVE: If the question involves ANY visual element, include a diagram request even if not explicitly asked.
 
 Otherwise, provide helpful, direct explanations without boilerplate. Be specific to the question asked.`
       }
@@ -109,7 +115,7 @@ Otherwise, provide helpful, direct explanations without boilerplate. Be specific
         model: 'gpt-4o',
         messages: messages,
         temperature: 0.7,
-        max_tokens: 500
+        max_tokens: 800  // Increased to allow for better diagram descriptions
       });
 
       console.log('[GPTService] ✅ API call successful');
