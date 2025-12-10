@@ -49,18 +49,6 @@ body {
   display: none !important;
 }
 
-/* Ensure no header shows on landing page */
-body > header:first-of-type,
-header[class*="bg-white"],
-header[class*="bg-gray"] {
-  display: none !important;
-}
-
-/* On landing page specifically, hide any header */
-body:has(main[style*="marginTop: 0"]) > header {
-  display: none !important;
-}
-
 @layer utilities {
   .text-balance {
     text-wrap: balance;
