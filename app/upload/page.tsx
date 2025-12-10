@@ -11,6 +11,7 @@ export default function UploadPage() {
   const [uploadUrl, setUploadUrl] = useState<string>('');
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [generateDiagram, setGenerateDiagram] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
@@ -98,6 +99,7 @@ export default function UploadPage() {
     try {
       const formData = new FormData();
       formData.append('image', file);
+      formData.append('generateDiagram', generateDiagram ? 'true' : 'false');
 
       // Upload to Express backend server
       // Use API URL, not WebSocket URL
@@ -340,6 +342,25 @@ export default function UploadPage() {
                   </div>
 
                   <p className="text-xs text-gray-500 text-center">PNG, JPG, GIF up to 10MB</p>
+                  
+                  {/* Diagram Generation Checkbox */}
+                  <div className="mt-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={generateDiagram}
+                        onChange={(e) => setGenerateDiagram(e.target.checked)}
+                        disabled={isUploading}
+                        className="w-5 h-5 text-blue-600 rounded focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                      />
+                      <div>
+                        <span className="text-sm font-semibold text-gray-900">Generate Diagram</span>
+                        <p className="text-xs text-gray-600 mt-1">
+                          Create a visual diagram for geometric or spatial problems
+                        </p>
+                      </div>
+                    </label>
+                  </div>
                 </div>
               </div>
             )}
@@ -379,6 +400,25 @@ export default function UploadPage() {
                   </div>
 
                   <p className="text-xs text-gray-500 text-center">PNG, JPG, GIF up to 10MB</p>
+                  
+                  {/* Diagram Generation Checkbox */}
+                  <div className="mt-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={generateDiagram}
+                        onChange={(e) => setGenerateDiagram(e.target.checked)}
+                        disabled={isUploading}
+                        className="w-5 h-5 text-blue-600 rounded focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                      />
+                      <div>
+                        <span className="text-sm font-semibold text-gray-900">Generate Diagram</span>
+                        <p className="text-xs text-gray-600 mt-1">
+                          Create a visual diagram for geometric or spatial problems
+                        </p>
+                      </div>
+                    </label>
+                  </div>
                 </div>
 
                 {/* QR Code Section (for sharing with other devices) */}

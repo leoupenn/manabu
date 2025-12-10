@@ -190,6 +190,10 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
     // Get sessionId from query parameter (for QR code uploads from phone)
     const sessionId = req.query.sessionId as string | undefined;
     
+    // Get generateDiagram flag from form data
+    const generateDiagram = req.body.generateDiagram === 'true' || req.body.generateDiagram === true;
+    console.log('[Upload API] Generate diagram flag:', generateDiagram);
+    
     console.log('[Upload API] File uploaded successfully:', fileUrl);
     console.log('[Upload API] Session ID from query:', sessionId);
     
@@ -215,7 +219,7 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
         processImageUpload(sessionId, {
           url: fileUrl,
           filename: req.file.filename
-        }, socket).catch((error) => {
+        }, socket, generateDiagram).catch((error) => {
           console.error('[Upload API] Error processing image upload:', error);
         });
         console.log('[Upload API] Image processing started successfully');
@@ -246,7 +250,7 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
             processImageUpload(socketId, {
               url: fileUrl,
               filename: req.file.filename
-            }, testSocket).catch((error) => {
+            }, testSocket, generateDiagram).catch((error) => {
               console.error('[Upload API] Error processing image upload:', error);
             });
             console.log('[Upload API] Image processing started for matched socket');
@@ -472,12 +476,16 @@ app.post('/api/upload/token/:token', (req, res, next) => {
       console.log('[Upload Token API] Image URL:', fileUrl);
       console.log('[Upload Token API] Filename:', req.file.filename);
       
+      // Get generateDiagram flag from form data
+      const generateDiagram = req.body.generateDiagram === 'true' || req.body.generateDiagram === true;
+      console.log('[Upload Token API] Generate diagram flag:', generateDiagram);
+      
       // Process the image asynchronously - don't wait for it to complete
       // The explanation will be sent via WebSocket when ready
       processImageUpload(sessionId, {
         url: fileUrl,
         filename: req.file.filename
-      }, socket).catch((error) => {
+      }, socket, generateDiagram).catch((error) => {
         console.error('[Upload Token API] Error processing image upload:', error);
         // Error was already sent to the client via socket.emit('error', ...) in processImageUpload
       });

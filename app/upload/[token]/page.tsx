@@ -15,6 +15,7 @@ export default function MobileUploadPage() {
   const [status, setStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [generateDiagram, setGenerateDiagram] = useState(false);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -95,7 +96,9 @@ export default function MobileUploadPage() {
       console.log('[Mobile Upload] Creating FormData...');
       const formData = new FormData();
       formData.append('image', file);
+      formData.append('generateDiagram', generateDiagram ? 'true' : 'false');
       console.log('[Mobile Upload] FormData created, has image:', formData.has('image'));
+      console.log('[Mobile Upload] Generate diagram:', generateDiagram);
 
       // Get API URL - CRITICAL: Must use backend server, not Vercel
       const apiUrl = 
@@ -340,6 +343,25 @@ export default function MobileUploadPage() {
                 )}
               </div>
             )}
+
+            {/* Diagram Generation Checkbox */}
+            <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={generateDiagram}
+                  onChange={(e) => setGenerateDiagram(e.target.checked)}
+                  disabled={isUploading}
+                  className="w-5 h-5 mt-0.5 text-blue-600 rounded focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                />
+                <div>
+                  <span className="text-sm font-semibold text-gray-900">Generate Diagram</span>
+                  <p className="text-xs text-gray-600 mt-1">
+                    Create a visual diagram for geometric or spatial problems
+                  </p>
+                </div>
+              </label>
+            </div>
 
             {/* Camera Button */}
             <button
